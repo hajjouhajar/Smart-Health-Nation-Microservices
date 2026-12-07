@@ -40,7 +40,7 @@ class SansRedirection(HTTPRedirectHandler):
         return None
 
 
-def lire_json_externe(service: str, chemin: str) -> dict | None:
+def lire_json_externe(service: str, chemin: str, *, corps: dict | None = None, jeton: str | None = None) -> dict | None:
     base = os.getenv(f"FRAUDE_{service}_BASE_URL", "")
     try:
         adresse = urlsplit(base)
@@ -49,11 +49,15 @@ def lire_json_externe(service: str, chemin: str) -> dict | None:
             or adresse.username or adresse.password or adresse.query or adresse.fragment
         ):
             return None
-        jeton = os.getenv(f"FRAUDE_{service}_TOKEN")
+        jeton = jeton or os.getenv(f"FRAUDE_{service}_TOKEN")
         headers = {"Accept": "application/fhir+json, application/json"}
         if jeton:
             headers["Authorization"] = f"Bearer {jeton}"
-        requete = Request(base.rstrip("/") + chemin, headers=headers)
+        donnees_brutes = None
+        if corps is not None:
+            headers["Content-Type"] = "application/json"
+            donnees_brutes = json.dumps(corps).encode()
+        requete = Request(base.rstrip("/") + chemin, data=donnees_brutes, headers=headers)
         with build_opener(SansRedirection()).open(requete, timeout=DELAI_ADAPTATEUR) as reponse:
             donnees = json.load(reponse)
     except (OSError, ValueError, HTTPException):
@@ -62,10 +66,13 @@ def lire_json_externe(service: str, chemin: str) -> dict | None:
 
 
 def rechercher_consentement_dpi_distant(ins: str) -> bool | None:
-    donnees = lire_json_externe("G5", f"/fhir/v1/exchange/consent/{quote(ins, safe='')}")
-    # Champ d’audit provisoire à valider avec G5.
-    accord = (donnees or {}).get("fraudAuditAllowed")
-    return accord if isinstance(accord, bool) else None
+    return rechercher_consentements_distants(ins)[0]
+
+
+def rechercher_consentements_distants(ins: str) -> tuple[bool | None, bool | None]:
+    donnees = lire_json_externe("G5", f"/fhir/v1/exchange/consent/{quote(ins, safe='')}") or {}
+    audit, ia = donnees.get("fraudAuditAllowed"), donnees.get("aiTrainingAllowed")
+    return (audit if isinstance(audit, bool) else None, ia if isinstance(ia, bool) else None)
 
 
 def rechercher_consultations_distantes(ins: str) -> dict | None:
@@ -114,8 +121,11 @@ def rechercher_consultations_distantes(ins: str) -> dict | None:
             if patient != reference_patient:
                 return None
             consultation["subject"] = {"reference": f"Patient/{ins}"}
-        # V2 expose des Procedure en SNOMED. Il faut une correspondance validée vers NGAP.
-        consultation.pop("actes_ngap_realises", None)
+        # Les codes NGAP ne sont exploitables que si le contrat G4 les fournit explicitement.
+        actes = consultation.get("actes_ngap_realises")
+        if (os.getenv("FRAUDE_G4_NGAP_VERIFIE", "false").lower() != "true"
+                or not isinstance(actes, list) or not all(isinstance(acte, str) for acte in actes)):
+            consultation.pop("actes_ngap_realises", None)
     return dossier
 
 
@@ -131,6 +141,18 @@ def rechercher_consentement_dpi_simule(ins: str) -> bool | None:
 def rechercher_validite_inpe_simulee(inpe: str) -> tuple[date, date] | None:
     """Retourne les dates de début et de fin inclusives dans le référentiel fictif."""
     return PERIODES_INPE_DEMO.get(inpe)
+
+
+def rechercher_validite_inpe_distante(inpe: str) -> tuple[date, date] | None:
+    chemin = os.getenv("FRAUDE_INPE_PATH", "")
+    if not chemin.startswith("/") or "{inpe}" not in chemin:
+        return None
+    validite = lire_json_externe("INPE", chemin.replace("{inpe}", quote(inpe, safe=""))) or {}
+    try:
+        debut, fin = date.fromisoformat(validite["valid_from"]), date.fromisoformat(validite["valid_until"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (debut, fin) if debut <= fin else None
 
 
 def rechercher_consultations_simulees(scenario: ScenarioDPI) -> dict | None:

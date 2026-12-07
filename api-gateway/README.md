@@ -105,7 +105,7 @@ Routes and all tuning values are in [`application.yml`](src/main/resources/appli
 | `IDENTITY_JWK_SET_URI` | `http://localhost:8001/oauth2/jwks` | JWKS of the identity service (direct URL, not `lb://`). |
 | `IDENTITY_ISSUER` | `http://localhost:8001` | Expected `iss`. Must equal the identity service's `IDENTITY_ISSUER`. |
 | `JWT_AUDIENCE` | `platform-api` | Required value in `aud`. |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated exact origins. |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated exact origins. A frontend that exchanges its login code in the browser (public client, e.g. Pharmacy Sentinel) calls `/oauth2/token` from its origin, so that origin must be listed. |
 | `CORS_ALLOW_CREDENTIALS` | `false` | Allow credentials. Startup fails if combined with a `*` origin. |
 | `GATEWAY_CONNECT_TIMEOUT_MS` | `5000` | Global upstream connect timeout (ms). Applies to routes without their own. |
 | `GATEWAY_RESPONSE_TIMEOUT` | `30s` | Global upstream response timeout. Applies to routes without their own. |
@@ -238,7 +238,7 @@ TEST_REDIS_HOST=localhost ./mvnw clean verify    # against a local Redis
 
 - **TLS:** HTTPS at the gateway, or at the load balancer in front of it, plus HSTS. Use HTTPS for `IDENTITY_JWK_SET_URI` and `IDENTITY_ISSUER`, and TLS to Redis.
 - **Proxy settings:** set `GATEWAY_TRUSTED_PROXIES` to the load balancer or ingress address range only, and `RATE_LIMIT_TRUSTED_PROXIES` to the number of proxies in front of the gateway.
-- **Observability:** distributed tracing (Micrometer Tracing + OTLP), metrics on a private management port, and access logs with correlation IDs.
+- **Observability:** distributed tracing (Micrometer Tracing + OTLP), and metrics on a private management port.
 - **Actuator:** keep only `health`/`info` public, or move management to a separate internal port.
 - **Eureka:** use authenticated or TLS registry URLs (see the service-registry README), and list several registry peers in `EUREKA_URL`.
 - Use Caffeine for the LoadBalancer cache (startup currently warns about the default cache).
@@ -484,7 +484,7 @@ Errors **produced by the gateway itself** use the same JSON body as ms-identite-
 **Correlation id.** Every response carries `X-Correlation-ID`, and the body's `correlation_id` is the same value. A caller-supplied id is kept if it matches `[A-Za-z0-9._-]{1,64}` (otherwise a UUID is generated) and is forwarded downstream, so one id follows a request through the gateway and the service logs.
 
 **How it works** (package `web`):
-- `CorrelationIdWebFilter` (first filter): resolves the id, stores it on the exchange, adds it to the response and to the forwarded request.
+- `CorrelationIdWebFilter` (first filter): resolves the id, stores it on the exchange, adds it to the response and to the forwarded request, and writes one access line when the request completes: `GET /api/v1/ins/ping -> 200 (12 ms) correlation_id=…` (logger `com.g1.apigateway.access`, path without query string, `/actuator/**` excluded, `LOG_LEVEL_ACCESS=OFF` disables it). ms-identite-ins logs the same id on its lines (`[cid=…]`), so `docker logs … | grep <id>` finds the request on both sides.
 - `UniformErrorBodyWebFilter` (second filter): Spring Security's 401/403 handlers and the `RequestRateLimiter` complete with an empty body. This filter writes the JSON body in that case only (error status, nothing written, not committed, not `HEAD`), keeping the headers already set.
 - `GatewayErrorAttributes`: replaces Boot's default attributes, so exceptions handled by the WebFlux error handler (unrouted `404`, no-instance `503`, `500`) render the same keys.
 - `FallbackController`: builds the 503 directly.

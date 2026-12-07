@@ -1,6 +1,12 @@
 import type { AccessibleSpace } from "../types/auth";
 
 export const ROLE_TO_SPACE: Record<string, AccessibleSpace> = {
+  AGENT_AMO: {
+    title: "Inspecteur AMO",
+    path: "/inspecteur-amo",
+    category: "Assurance maladie",
+    accent: "blue",
+  },
   CHERCHEUR: {
     title: "Espace Chercheur",
     path: "/chercheur",

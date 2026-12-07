@@ -81,7 +81,7 @@ Package layout:
 | `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS` | `587` / *(unset)* / *(unset)* / `true` | SMTP port, login (auth enabled when a username is set; password never logged) and STARTTLS (required when `true`). |
 | `OTP_MAIL_FROM` / `OTP_MAIL_SUBJECT` | `no-reply@smart-health.local` / `Votre code de connexion Smart Health` | Sender and subject of the OTP e-mail. |
 | `OTP_LENGTH` / `OTP_TTL` | `6` / `5m` | Digits of the code; how long it stays valid. |
-| `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is discarded; minimum delay between two codes for one account. |
+| `OTP_MAX_ATTEMPTS` / `OTP_RESEND_COOLDOWN` | `5` / `60s` | Wrong codes allowed before the code is refused (it stays refused until a new one is sent); minimum delay between two codes for one account, also after a lockout. |
 | `OTP_LOG_CODES` | `false`; dev: `true` | **Dev only.** Without `SMTP_HOST`, write the code to the log (`WARN [DEV] One-time password ...`). Never enable in production. |
 | `SEED_CLIENTS` | `false` (dev: `true`) | Create the two OAuth2 clients below at startup if they don't exist. Outside `dev`, the secrets and the redirect URI below have **no default** and startup fails if one is missing. |
 | **seeded OAuth2 clients** (dev profile, or `SEED_CLIENTS=true`) | | |
@@ -97,6 +97,8 @@ Package layout:
 | `DPI_INGEST_CLIENT_ID` / `DPI_INGEST_CLIENT_SECRET` | `dpi-ingest` / dev: `dpi-ingest-secret`; otherwise empty = not created | G4 DPI, scope `entrepot.ingest` (pushes FHIR bundles to ms-entrepot-omop). |
 | `MDP_CLINIQUE_CLIENT_ID` / `MDP_CLINIQUE_CLIENT_SECRET` | `ms-mdp-clinique` / dev: `mdp-clinique-secret`; otherwise empty = not created | ms-mdp-clinique as an alert source, no scope: ms-macert-soc checks `sub = ms-mdp-clinique`. |
 | `ENTREPOT_CLIENT_ACCESS_TOKEN_TTL`, `DPI_INGEST_CLIENT_ACCESS_TOKEN_TTL`, `MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL` | `15m` | Their access-token lifetimes. |
+| **groups' frontend login clients** (each only if it has a redirect URI) | | |
+| `SENTINEL_CLIENT_ID` / `SENTINEL_REDIRECT_URIS` | `pharmacy-sentinel` / dev: `http://localhost:5173/auth/callback`; otherwise empty = not created | Pharmacy Sentinel (React), **public** client: authorization code + PKCE S256, no secret, no refresh token. Comma-separated exact return URLs. |
 | **docker-compose.yml** | | |
 | `MYSQL_DATABASE` / `MYSQL_ROOT_PASSWORD` / `MYSQL_HOST_PORT` | `identity_db` / `root-dev-only` / `3306` | MySQL container (bound to `127.0.0.1`). It also uses `DB_USERNAME` and `DB_PASSWORD`. Deployment values: [.env.example](.env.example). |
 | **integration test** | | |
@@ -186,15 +188,15 @@ curl -s -o /dev/null -w "%{http_code}\n" -u platform-dev-client:wrong -d grant_t
 
 A single-element `aud` is serialized as a string (`"aud":"platform-api"`). RFC 7519 allows this, and Spring resource servers treat it as a one-element list.
 
-**Automated tests.** `./mvnw clean verify` runs **226 tests** (46 of them need MySQL).
+**Automated tests.** `./mvnw clean verify` runs **228 tests** (47 of them need MySQL).
 
 | Test class | Needs DB | Covers |
 |---|---|---|
 | `AuthorizationServerIntegrationTest` (9) | **yes** | Flyway migrations applied, dev client seeded with a `{bcrypt}` secret, `client_credentials` token (`iss`, `aud`, `kid`, 15 min TTL, persisted), wrong secret → 401, JWKS without private parts, discovery issuer, ping 200/401, HTML authorize → 302 `/login`, public health. |
 | `ComptesIntegrationTest` (9) | **yes** | Account API over HTTP on the real schema: lifecycle with affectations and soft delete, receptionist single active affectation, declarant service rule, mandate dates (service + CHECK constraint), role injection ignored, scope / role required, super admin bootstrap and rules, one person with several roles (role added by CIN, conflicts, removing one role deletes only its data, unique CIN), seeded INPE identical in `medecin` and `pharmacien`, ADMIN_PHARMACIE / ANALYSTE_FRAUDE / AGENT_AMO accounts. |
-| `LoginAndTokenIntegrationTest` (9) | **yes** | Other groups' machine clients get tokens with their own scope only; real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
+| `LoginAndTokenIntegrationTest` (10) | **yes** | Other groups' machine clients get tokens with their own scope only; public frontend client (`pharmacy-sentinel`): PKCE login without secret, unknown return URL and missing PKCE refused; real browser flow: CIN + one-time password → code → token with `roles`, `uid`, `sub`, `email`, `inpe`, `etablissements`, `etablissement_actif`; several roles in one token and removal reflected; unauthorised établissement refused; wrong code, unknown CIN, password form for non-admins and deactivated accounts refused; super admin e-mail + password (no `inpe`); patient account created from an INS, patient login with the `ins` claim (merge followed), doctor who is also a patient (`inpe` + `ins`). |
 | `Lot3EndpointsIntegrationTest` (7), `MatchApiIntegrationTest` (6), `PatientRepositoryMatchingTest` (5) | **yes** | LOT 3 patient/consent/lifecycle endpoints and LOT 2 identity matching on MySQL; a patient-only token reads only its own identity (no other INS, no CNIE lookup, no matching). |
-| `OtpServiceTest` (7) | no | Code sent and stored hashed, single use, discarded after max attempts, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
+| `OtpServiceTest` (8) | no | Code sent and stored hashed, single use, refused after max attempts, the resend cooldown still applying after that lockout, expiry, resend cooldown, nothing sent for unknown / inactive / admin accounts or bad CIN, delivery failure propagated. |
 | `MultiRoleAccountTest` (10) | no | Role added to the account of an existing CIN, same e-mail required, role twice, deactivated account, admin accounts exclusive, e-mail conflicts, role removal vs last role, CIN change conflicts. |
 | `AffectationAndSimpleAccountRulesTest` (24), `RoleServicesTest` (12), `PharmacienServiceTest` (3), `ComptePatientServiceTest` (6) | no | Per-role affectation rules and role services with mocked repositories; seeded INPE of pharmaciens; patient accounts (identity rules, merge chain, receptionist limits). |
 | `ClientSeedingSwitchTest` (4) | no | OAuth2 clients seeded only with `identity.seed-clients=true`, startup refused without secrets, both clients created when configured, other groups' machine clients created only when their secret is set. |
@@ -211,7 +213,7 @@ IT_DB_URL='jdbc:mysql://localhost:3306/identity_it?preserveInstants=true&connect
 IT_DB_USERNAME=identity IT_DB_PASSWORD=identity ./mvnw clean verify
 ```
 
-If neither is available, those 46 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
+If neither is available, those 47 tests are reported as **skipped**, not passed. Eureka is disabled in tests.
 
 ## 8. Security notes
 
@@ -221,11 +223,11 @@ If neither is available, those 46 tests are reported as **skipped**, not passed.
 - **Endpoints:** `/api/**` is stateless with JWT only. SAS endpoints enforce client authentication where the spec requires it. Form login keeps Spring Security's CSRF protection.
 - **Dev-only:** the `dev` profile (ephemeral key, seeded `platform-dev-client` / `dev-secret`), the DB defaults `identity`/`identity`, the compose credentials, the `http://` URLs, and the test keystore. Outside `dev`, clients are seeded **only** with `SEED_CLIENTS=true` and explicit secrets (no defaults, startup fails otherwise).
 - **Login:** CIN + one-time password for every role except `SUPER_ADMIN` (e-mail + password, bcrypt). Only ACTIF accounts can log in; deactivated accounts' refresh tokens stop working (checked at every token issuance).
-- **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, discarded after 5 wrong attempts, at most one new code per minute per account. The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
+- **One-time passwords:** random 6-digit codes from `SecureRandom`, stored only as a bcrypt hash, one pending code per account, valid 5 min, single use, refused after 5 wrong attempts, at most one new code per minute per account (a lockout does not reset that delay, so at most 5 guesses per minute). The answer to "send a code" is identical whether or not the CIN exists, and the CIN is kept in the server session between the two steps (never taken from the code form). CSRF protection applies to both steps.
 - **Account management** (`/api/v1/ins/comptes/**`) requires a `SUPER_ADMIN` user token or the scope `comptes.gestion` (method security). In dev only the seeded back-office client has the scope. `/comptes/super-admins` accepts `SUPER_ADMIN` users only, so a machine client can never create an administrator. `/comptes/patients` also accepts `RECEPTIONNISTE` users, who may change only accounts whose sole role is PATIENT.
 - **Patient tokens:** a token whose only role is PATIENT may read `GET /api/v1/ins/{ins}` and the consent of its own `ins` only; `/by-cnie/**` and `POST /match` answer 403. Professionals keep their access, including a person who is both patient and professional.
 - **Super admin bootstrap:** never promotes an existing account of another role (startup fails instead), never overwrites the password of an active super admin, and the last active super admin cannot be deactivated (`422 DERNIER_SUPER_ADMIN`). Recovery when no administrator is left: set `SUPER_ADMIN_*` and restart (an inactive super admin with that e-mail is reactivated with the new password).
-- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client.
+- **Errors** never expose stack traces or internal messages; 5xx are logged with the `correlation_id` returned to the client. Every log line written during a request carries it (`[cid=…]`), including one access line per request (`com.g1.msidentiteins.access`: method, path without query string, status, duration; `/actuator/**` excluded; `LOG_LEVEL_ACCESS=OFF` disables it).
 
 ## 9. Production TODOs
 
@@ -323,6 +325,15 @@ Other stacks (FastAPI, NestJS, Go) should use a JOSE library that verifies RS256
 | `ms-mdp-clinique` | *(none)* | ms-mdp-clinique, to send security alerts to `POST /api/v1/macert/evenements` | ms-macert-soc, on `sub = ms-mdp-clinique` (a client_credentials token's `sub` is its `client_id`) |
 
 Token: `POST http://<gateway>/oauth2/token` with HTTP Basic `client_id:client_secret` and `grant_type=client_credentials&scope=<scope>`. A scope the client was not given is refused (`400 invalid_scope`). To add a client, add an entry under `identity.service-clients` and its secret variable. A secret is only read when the client is first created: to change it later, delete the client's row in `oauth2_registered_client` and restart.
+
+**Groups' frontend login clients.** A group frontend where people log in gets its own login client from `identity.frontend-clients` (application.yml), created when it has at least one return URL:
+
+| Client | Type | Return URL (dev) |
+|---|---|---|
+| `platform-dev-client` | confidential (secret, refresh tokens) | `DEV_CLIENT_REDIRECT_URI` |
+| `pharmacy-sentinel` | **public**: the React app exchanges the code itself, PKCE S256, no secret, no refresh token | `http://localhost:5173/auth/callback` |
+
+Flow for a public client: `GET <gateway>/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel&scope=openid&redirect_uri=<return URL>&state=<random>&code_challenge=<S256 of the verifier>&code_challenge_method=S256`, user logs in (CIN + e-mail code), the browser comes back to `<return URL>?code=...&state=...`, then `POST <gateway>/oauth2/token` (form: `grant_type=authorization_code`, `client_id`, `code`, `redirect_uri`, `code_verifier`; no Authorization header). The frontend's origin must be in the gateway's `CORS_ALLOWED_ORIGINS` (default includes `http://localhost:5173`). The return URL must match exactly; to add a frontend, add an entry under `identity.frontend-clients`.
 
 Machine-to-machine example with the dev back-office client:
 

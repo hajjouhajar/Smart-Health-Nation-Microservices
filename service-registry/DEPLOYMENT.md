@@ -56,7 +56,7 @@ docker compose up -d --build
 docker compose logs -f service-registry      # Ctrl+C to stop following
 ```
 
-The Maven build runs inside Docker (first build: a few minutes, it downloads the dependencies). Startup is done when the log shows `Started ServiceRegistryApplication`.
+The Maven build runs inside Docker (first build: a few minutes, it downloads the dependencies; do it on a good connection, a broken download makes the build step start over from zero). Startup is done when the log shows `Started ServiceRegistryApplication`.
 
 ## 4. Check it works
 

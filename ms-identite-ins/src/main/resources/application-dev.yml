@@ -41,3 +41,8 @@ identity:
       client-secret: ${DPI_INGEST_CLIENT_SECRET:dpi-ingest-secret}    # local-dev default only
     ms-mdp-clinique:
       client-secret: ${MDP_CLINIQUE_CLIENT_SECRET:mdp-clinique-secret} # local-dev default only
+
+  # Groups' frontend login clients (see application.yml), with their local return URLs.
+  frontend-clients:
+    pharmacy-sentinel:
+      redirect-uris: ${SENTINEL_REDIRECT_URIS:http://localhost:5173/auth/callback}

@@ -99,15 +99,17 @@ class TestKafkaWorker(unittest.TestCase):
         contrat = Path(__file__).resolve().parents[1] / "doc/payloads/g1-fse-validee-event.json"
         message.value.return_value = contrat.read_bytes()
 
-        with patch("pharmacie.analyze_fraud", return_value={"fraud_score": 0.13}) as scoreur:
-            consommer_message(consumer, message, self.historique)
-
-        requete = scoreur.call_args.args[0]
-        self.assertEqual(requete.inpe_praticien, "045123789")
-        self.assertEqual(requete.date_soin, "2026-11-28")
-        self.assertEqual(requete.montant_total_facture, 150)
-        self.assertEqual(requete.base_tnr, 150)
-        self.assertEqual(requete.actes_ngap, ["CS-150"])
+        consommer_message(consumer, message, self.historique)
+        with closing(sqlite3.connect(self.historique)) as base:
+            soumission, = base.execute("SELECT resultat FROM soumission").fetchone()
+            statut, evaluation, montant = base.execute(
+                "SELECT statut, evaluation, montant FROM dossier_fraude"
+            ).fetchone()
+        self.assertEqual(statut, "PENDING_REVIEW")
+        self.assertEqual(json.loads(evaluation)["inpe_praticien"], "045123789")
+        self.assertEqual(json.loads(evaluation)["base_tnr"], 150)
+        self.assertEqual(json.loads(soumission)["scoring"]["risk_score"], 0.7)
+        self.assertEqual(float(montant), 105)
         consumer.commit.assert_called_once_with(message=message, asynchronous=False)
 
     def test_format_fatima_et_dispensation_facturee_deux_fois(self):

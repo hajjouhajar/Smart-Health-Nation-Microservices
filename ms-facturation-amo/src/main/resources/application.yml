@@ -98,7 +98,7 @@ amo:
     version: "2026.1-LOI-54-23"
     rates:
       AMBULATOIRE: 0.70
-      HOSPITALISATION: 0.90
+      HOSPITALISATION: 0.80
       ALD: 1.00
     tnr-catalog:
       CS-150: 150.00

@@ -5,7 +5,7 @@ import java.util.*;
 /** Institutional data configured by the backend administrator, never supplied by the export request. */
 @Component @ConfigurationProperties("scribe.pdf")
 public class PdfProperties {
- public static final String DEFAULT_LOGO="classpath:/branding/logo-maroc-smart-health-nation.png";
+ public static final String DEFAULT_LOGO="classpath:/branding/smart-health-nation-logo.png";
  private String logoPath=DEFAULT_LOGO,establishment="",medicalService="";
  private Map<String,String> professionalNames=new HashMap<>();
  public String getLogoPath(){return logoPath;} public void setLogoPath(String value){logoPath=value;}

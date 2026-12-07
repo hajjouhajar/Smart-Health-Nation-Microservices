@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const root=path.resolve(__dirname,'..'),dir=path.join(root,'target/local-preview'),publicDir=path.join(dir,'public');
 fs.mkdirSync(publicDir,{recursive:true});
 fs.writeFileSync(path.join(dir,'entry.jsx'),`import React from 'react';import {createRoot} from 'react-dom/client';import MedicalScribe from '../../frontend-integration/MedicalScribe.jsx';createRoot(document.getElementById('root')).render(<MedicalScribe/>);`);
-require(path.join(dir,'node_modules/esbuild')).buildSync({entryPoints:[path.join(dir,'entry.jsx')],bundle:true,nodePaths:[path.join(dir,'node_modules')],outdir:publicDir,define:{'process.env.NODE_ENV':'"development"'}});
+require(path.join(dir,'node_modules/esbuild')).buildSync({entryPoints:[path.join(dir,'entry.jsx')],bundle:true,nodePaths:[path.join(dir,'node_modules')],outdir:publicDir,loader:{'.png':'dataurl'},define:{'process.env.NODE_ENV':'"development"'}});
 fs.writeFileSync(path.join(publicDir,'index.html'),'<!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Medical Scribe G5</title><link rel="stylesheet" href="/entry.css"></head><body style="margin:0;background:#f5f9fb"><div id="root"></div><script src="/entry.js"></script></body></html>');
 http.createServer((req,res)=>{
  if(req.url.startsWith('/api/v1/scribe/')){

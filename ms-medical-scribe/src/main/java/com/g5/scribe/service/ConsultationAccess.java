@@ -10,6 +10,7 @@ import java.util.List;
 public class ConsultationAccess {
  private final Environment env;private final DoctorIdentity identity;
  public ConsultationAccess(Environment env,DoctorIdentity identity){this.env=env;this.identity=identity;}
+ public String scopedPatient(){return null;}
  public List<ConsultationContext> authorized(){
   String doctor=identity.requireDoctor();
   if(!env.acceptsProfiles(Profiles.of("local","test")))throw new ScribeException(HttpStatus.SERVICE_UNAVAILABLE,"Contrats G1/G4 requis pour verifier la consultation et l'etablissement");

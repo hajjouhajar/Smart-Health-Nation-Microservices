@@ -1,5 +1,7 @@
 # ms-health-data-exchange
 
+Medical Scribe est intégré à l'espace médecin existant : voir [configuration, compilation et lancement](p1-portal/INTEGRATION-MEDICAL-SCRIBE.md). L'interface reste servie par ce service sur 8013 et les traitements IA sont exécutés par Medical Scribe sur 8015.
+
 | Information | Valeur |
 | :--- | :--- |
 | Service Name | `ms-health-data-exchange` |

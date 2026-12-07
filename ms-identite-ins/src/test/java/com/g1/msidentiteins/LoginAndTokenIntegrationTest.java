@@ -134,6 +134,43 @@ class LoginAndTokenIntegrationTest {
     }
 
     @Test
+    void publicFrontendClientLogsInWithPkceAndNoSecret() throws Exception {
+        String sentinel = "http://localhost:5173/auth/callback";
+        String email = "admin.pharma." + RUN + "@example.ma";
+        String cin = cin(7);
+        HttpResponse<String> created = api("POST", "/api/v1/ins/comptes/admins-pharmacie", """
+                {"nom": "Sentinel", "prenom": "Admin", "cin": "%s", "email": "%s"}
+                """.formatted(cin, email));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+
+        PkceCode code = authorize(openLoginPage("pharmacy-sentinel", sentinel, null), cin, email, true);
+        assertThat(code).isNotNull();
+        // what the React app sends: client_id + code_verifier in the body, no secret, no Basic header
+        HttpResponse<String> token = http.send(HttpRequest.newBuilder(URI.create(url("/oauth2/token")))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("grant_type=authorization_code&client_id=pharmacy-sentinel&code="
+                        + code.code() + "&redirect_uri=" + enc(sentinel) + "&code_verifier=" + code.verifier()))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(token.statusCode()).as(token.body()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(token.body());
+        assertThat(body.has("refresh_token")).as("no refresh token for a public client").isFalse();
+        JsonNode claims = claims(body.path("access_token").asText());
+        assertThat(claims.path("roles").toString()).isEqualTo("[\"ADMIN_PHARMACIE\"]");
+        assertThat(claims.path("aud").toString()).contains("platform-api");
+
+        // an unregistered return URL is refused before any login page
+        HttpClient browser = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        HttpResponse<String> wrong = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel"
+                + "&scope=openid&redirect_uri=" + enc("http://evil.example/cb") + "&code_challenge=" + challenge(randomVerifier())
+                + "&code_challenge_method=S256")), HttpResponse.BodyHandlers.ofString());
+        assertThat(wrong.statusCode()).isEqualTo(400);
+        // without PKCE the public client gets nothing
+        HttpResponse<String> noPkce = browser.send(htmlGet(url("/oauth2/authorize?response_type=code&client_id=pharmacy-sentinel"
+                + "&scope=openid&redirect_uri=" + enc(sentinel))), HttpResponse.BodyHandlers.ofString());
+        assertThat(location(noPkce)).as(noPkce.body()).startsWith(sentinel).contains("error=");
+    }
+
+    @Test
     void doctorLogsInWithCinAndOneTimePasswordAndGetsAccountClaims() throws Exception {
         String email = "dr.login." + RUN + "@example.ma";
         String cin = cin(1);
@@ -345,18 +382,22 @@ class LoginAndTokenIntegrationTest {
     record PkceCode(String code, String verifier) {
     }
 
-    private record Browser(HttpClient client, String verifier) {
+    private record Browser(HttpClient client, String verifier, String redirectUri) {
     }
 
     /** Starts the flow and lands on the login page; returns the browser and the CSRF token of the page. */
     private Map.Entry<Browser, String> openLoginPage(String etablissement) throws Exception {
+        return openLoginPage("platform-dev-client", REDIRECT_URI, etablissement);
+    }
+
+    private Map.Entry<Browser, String> openLoginPage(String clientId, String redirectUri, String etablissement) throws Exception {
         HttpClient client = HttpClient.newBuilder()
                 .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         String verifier = randomVerifier();
-        String authorize = url("/oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid"
-                + "&redirect_uri=" + enc(REDIRECT_URI) + "&state=st-" + RUN
+        String authorize = url("/oauth2/authorize?response_type=code&client_id=" + clientId + "&scope=openid"
+                + "&redirect_uri=" + enc(redirectUri) + "&state=st-" + RUN
                 + "&code_challenge=" + challenge(verifier) + "&code_challenge_method=S256"
                 + (etablissement != null ? "&etablissement_id=" + enc(etablissement) : ""));
 
@@ -367,12 +408,15 @@ class LoginAndTokenIntegrationTest {
         HttpResponse<String> loginPage = client.send(htmlGet(url("/login")), HttpResponse.BodyHandlers.ofString());
         assertThat(loginPage.statusCode()).isEqualTo(200);
         assertThat(loginPage.body()).contains("CIN");
-        return Map.entry(new Browser(client, verifier), csrf(loginPage));
+        return Map.entry(new Browser(client, verifier, redirectUri), csrf(loginPage));
     }
 
     /** CIN + one-time password; returns the authorization code, or null if the login is refused. */
     private PkceCode authorize(String cin, String email, boolean rightCode, String etablissement) throws Exception {
-        Map.Entry<Browser, String> start = openLoginPage(etablissement);
+        return authorize(openLoginPage(etablissement), cin, email, rightCode);
+    }
+
+    private PkceCode authorize(Map.Entry<Browser, String> start, String cin, String email, boolean rightCode) throws Exception {
         Browser browser = start.getKey();
 
         SENT_CODES.remove(email);
@@ -414,7 +458,7 @@ class LoginAndTokenIntegrationTest {
                 htmlGet(URI.create(url("/")).resolve(location(loggedIn)).toString()), HttpResponse.BodyHandlers.ofString());
         assertThat(toClient.statusCode()).as(toClient.body()).isEqualTo(302);
         String callback = location(toClient);
-        assertThat(callback).startsWith(REDIRECT_URI).contains("state=st-" + RUN);
+        assertThat(callback).startsWith(browser.redirectUri()).contains("state=st-" + RUN);
         Matcher code = Pattern.compile("[?&]code=([^&]+)").matcher(callback);
         assertThat(code.find()).isTrue();
         return new PkceCode(code.group(1), browser.verifier());

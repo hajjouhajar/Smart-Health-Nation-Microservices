@@ -1,5 +1,7 @@
 import numpy as np
 from dataclasses import dataclass, asdict
+from itertools import combinations
+from math import comb
 from typing import List, Dict, Any
 
 OVERBILLING_RATIO = 2.5
@@ -208,7 +210,8 @@ class FraudScoringEngine:
         actes_ngap: List[str],
         acts_last_30d: int = 1,
         doctor_daily_volume: int = 15,
-        provider_pair_density: float = 0.12
+        provider_pair_density: float = 0.12,
+        contributions: bool = False,
     ) -> Dict[str, Any]:
         ratio = (montant_total_facture / base_tnr) if base_tnr > 0 else 1.0
         x = np.array([
@@ -219,12 +222,7 @@ class FraudScoringEngine:
             float(provider_pair_density)
         ], dtype=float)
 
-        raw_if_score = self.model.anomaly_score(x)
-        # Calibrate [0.35..0.75] raw Isolation Forest score onto [0.02..0.98]
-        ml_risk = float(np.clip((raw_if_score - 0.38) * 2.6, 0.02, 0.98))
-        graph_risk = float(np.clip(provider_pair_density, 0.0, 1.0))
-
-        fraud_score = round(float(np.clip(0.80 * ml_risk + 0.20 * graph_risk, 0.01, 0.99)), 2)
+        fraud_score = self._score(x)
         ranked_reasons = self._rank_reasons(x)
         if ratio > OVERBILLING_RATIO:
             fraud_score = max(fraud_score, 0.40)
@@ -255,7 +253,7 @@ class FraudScoringEngine:
                 "Anomalie statistique majeure détectée — vérification humaine obligatoire (Loi 09-08)"
             ]
 
-        return asdict(FraudAnalysisResponse(
+        response = asdict(FraudAnalysisResponse(
             fse_id=fse_id,
             fraud_score=fraud_score,
             risk_level=risk_level,
@@ -265,6 +263,34 @@ class FraudScoringEngine:
             explanations=explanations,
             top_reasons=ranked_reasons[:3],
         ))
+        if contributions:
+            response["top_reasons"] = self._contributions(x)
+        return response
+
+    def _score(self, x: np.ndarray) -> float:
+        ml_risk = np.clip((self.model.anomaly_score(x) - 0.38) * 2.6, 0.02, 0.98)
+        graph_risk = np.clip(x[-1], 0.0, 1.0)
+        score = round(float(np.clip(0.80 * ml_risk + 0.20 * graph_risk, 0.01, 0.99)), 2)
+        return max(score, 0.40) if x[0] > OVERBILLING_RATIO else score
+
+    def _contributions(self, x: np.ndarray) -> list[dict]:
+        # Valeurs de Shapley exactes sur les cinq variables, avec le profil moyen comme référence.
+        indices = range(len(FEATURE_NAMES))
+        scores = {}
+        for taille in range(len(indices) + 1):
+            for groupe in combinations(indices, taille):
+                point = self.baseline_means.copy()
+                point[list(groupe)] = x[list(groupe)]
+                scores[frozenset(groupe)] = self._score(point)
+        raisons = []
+        for index, nom in enumerate(FEATURE_NAMES):
+            impact = sum(
+                (scores[groupe | {index}] - score) / (len(indices) * comb(len(indices) - 1, len(groupe)))
+                for groupe, score in scores.items() if index not in groupe
+            )
+            raisons.append({"feature": nom, "libelle": EXPLANATIONS_FR[nom], "valeur": float(x[index]),
+                            "impact": round(impact, 4), "source": "SHAP"})
+        return sorted(raisons, key=lambda raison: abs(raison["impact"]), reverse=True)
 
 
 if __name__ == "__main__":

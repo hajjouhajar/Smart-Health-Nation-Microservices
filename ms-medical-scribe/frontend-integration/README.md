@@ -1,5 +1,7 @@
 # Integration du module Medical Scribe
 
+Le portail médecin Health Data Exchange est maintenant raccordé au composant existant : [procédure d'intégration directe](../../ms-health-data-exchange/p1-portal/INTEGRATION-MEDICAL-SCRIBE.md). `build-portal.ps1` compile ce composant dans les ressources Maven HDE ; `PortalMedicalScribe.jsx` transmet sa session et le contexte sélectionné. Les indications d'absence de frontend commun ci-dessous décrivent le mode autonome historique, qui reste disponible.
+
 Le frontend commun, ses routes et sa sidebar ne sont pas presents dans les fichiers accessibles. Aucun nouveau frontend autonome ni framework n'est cree. preview.cjs monte le meme composant sur 5173 pour la demonstration locale ; ses dependances et bundles sont uniquement dans target.
 
 Fichiers a integrer dans la route Medecin : MedicalScribe.jsx, useMedicalRecorder.js, RecorderPanel.jsx, ClinicalDocument.jsx, ReformulationPanel.jsx, Modal.jsx et medical-scribe.css. React et react-dom suffisent ; aucune bibliotheque UI supplementaire ajoutee.

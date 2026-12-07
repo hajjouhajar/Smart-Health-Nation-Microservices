@@ -171,7 +171,7 @@ public class AuthController {
             @RequestHeader(name = "X-Active-Hospital-Id", required = false) String activeHospitalId) {
         UserContext context = contextResolver.resolve(jwt, activeHospitalId, false);
         return new UserProfile(context.userId(), context.displayName(), context.role(),
-                context.roles(), context.hospitalIds(), context.activeHospitalId());
+                context.roles(), context.hospitalIds(), context.activeHospitalId(), context.professionalId());
     }
 
     private record DemoAccount(
@@ -189,7 +189,7 @@ public class AuthController {
     }
 
     public record UserProfile(String userId, String displayName, String role, List<String> roles,
-                              List<String> hospitalIds, String activeHospitalId) {
+                              List<String> hospitalIds, String activeHospitalId, String professionalId) {
     }
 
     public record OidcCodeRequest(

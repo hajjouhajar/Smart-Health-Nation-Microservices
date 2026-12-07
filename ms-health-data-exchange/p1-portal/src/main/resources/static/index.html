@@ -10,19 +10,35 @@
   <script src="/discharge/discharge-api.js" defer></script>
   <script src="/discharge/discharge-ui.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/medical-scribe/portal.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="/" aria-label="Accueil Smart Health Nation">
-        <span class="brand-mark">+</span>
-        <span><strong>SMART HEALTH</strong><small>MAROC · ESPACE G5</small></span>
+        <img class="brand-logo" src="/branding/smart-health-nation-logo.png" alt="Maroc Smart Health Nation">
+        <span class="brand-context"><strong>Espace professionnel</strong><small>MAROC · PARCOURS DE SOINS</small></span>
       </a>
       <div id="session-actions" class="session-actions hidden">
         <span class="secure-label"><span class="secure-dot"></span> Session sécurisée</span>
         <button id="logout-button" class="button button-quiet" type="button">Déconnexion</button>
       </div>
     </header>
+
+    <aside id="professional-sidebar" class="professional-sidebar hidden" aria-label="Espace professionnel">
+      <div class="sidebar-heading"><span class="sidebar-kicker">VOTRE ESPACE DE TRAVAIL</span><strong>Espace professionnel</strong></div>
+      <div class="sidebar-profile"><span id="sidebar-avatar" class="sidebar-avatar" aria-hidden="true">PS</span><div><strong id="sidebar-user-name">Professionnel de santé</strong><span id="user-role" class="role-badge"></span></div></div>
+      <span class="sidebar-section-label">PARCOURS DE SOINS</span>
+      <nav class="workspace-navigation" aria-label="Navigation professionnelle">
+        <button id="nav-patients" class="workspace-nav active" data-workspace-nav="patients" aria-current="page" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3z"/><path d="M3 7V4h7l2 3"/></svg><span>Dossiers patients</span></button>
+        <button id="open-exchange-list" class="workspace-nav hidden" data-workspace-nav="exchange" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg><span>Demandes de partage</span></button>
+        <button id="open-discharge" class="workspace-nav hidden" data-workspace-nav="discharge" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Sorties hospitalières</span></button>
+        <button id="nav-scribe" class="workspace-nav hidden" data-workspace-nav="scribe" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2M12 18v3m-4 0h8"/></svg><span>AI Medical Scribe<small>Dictée & compte rendu</small></span></button>
+      </nav>
+      <div class="sidebar-context"><span class="sidebar-section-label">DOSSIER ACTIF</span><strong id="sidebar-patient-ins">Aucun patient sélectionné</strong><span id="sidebar-encounter">Ouvrez un dossier puis une consultation.</span></div>
+      <div class="hospital-picker sidebar-hospital"><label for="hospital-select">Établissement actif</label><select id="hospital-select" class="field"></select></div>
+      <div class="sidebar-foot"><span class="secure-dot"></span><span>Accès professionnel sécurisé</span></div>
+    </aside>
 
     <main>
       <section id="login-view" class="login-layout">
@@ -59,16 +75,9 @@
       <section id="workspace-view" class="workspace hidden">
         <div class="workspace-heading">
           <div>
-            <div class="eyebrow"><span class="eyebrow-line"></span> ESPACE MÉDECIN · MES PATIENTS</div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> ESPACE PROFESSIONNEL · DOSSIERS PATIENTS</div>
             <h1>Bonjour, <span id="user-name">professionnel</span></h1>
             <p class="muted">Recherchez un patient à partir de son INS. L’accès clinique est contrôlé par le DPI.</p>
-          </div>
-          <div class="hospital-picker">
-            <label for="hospital-select">Établissement actif</label>
-            <select id="hospital-select" class="field"></select>
-            <span id="user-role" class="role-badge"></span>
-            <button id="open-exchange-list" class="button button-quiet" type="button">Mes demandes de partage</button>
-            <button id="open-discharge" class="button button-quiet hidden" type="button">Sorties hospitalières</button>
           </div>
         </div>
 

@@ -47,6 +47,7 @@ nano .env          # replace the CHANGE ME values
 | `GATEWAY_TRUSTED_PROXIES` | `'192\.168\.1\.\d{1,3}\|127\.0\.0\.1\|0:0:0:0:0:0:0:1'` | **Required for login.** The gateway forwards the browser's host (`X-Forwarded-Host`) only for these callers, and that is what lets ms-identite-ins send browsers back to `http://192.168.1.10:8080/login`. The default only trusts `localhost`. |
 | `RATE_LIMIT_TRUSTED_PROXIES` | `0` | No proxy in front of the gateway: the rate limit is keyed on the real client IP. |
 | `REDIS_PASSWORD` | a long random value | Redis password (the compose file passes it to both containers). |
+| `FRAUDE_SERVICE_URI` | `http://192.168.1.11:8003` | **Required for the fraud routes** (`/api/v1/fraude/**`, `/api/v1/fraud/analyze`, `/api/v1/fraud/cases/**`). ms-ia-fraude does not register in Eureka, so this route uses a direct URL; the default `http://localhost:8003` points at the gateway container itself and fails in Docker. |
 | `HEALTH_IDENTITY_URI`, `HEALTH_FACTURATION_URI`, `HEALTH_FRAUDE_URI`, `HEALTH_ENTREPOT_URI` | `http://192.168.1.11:8001`, `…:8002`, `…:8003`, `http://192.168.1.13:8006` | Targets of the public page `/actuator/health/services`. |
 | `JAVA_OPTS`, `IMAGE_TAG` | see `.env.example` | JVM memory share; image tag for rollback. |
 
@@ -60,6 +61,8 @@ Start the registry first, and ideally ms-identite-ins too, then:
 docker compose up -d --build
 docker compose logs -f api-gateway
 ```
+
+The Maven build runs inside Docker and downloads every dependency on the first build, and again whenever `pom.xml` changes. Do it on a good connection: if the download breaks, the build step fails and restarts from zero on the next attempt. Keep the built image (`IMAGE_TAG`) so a later restart doesn't need the network.
 
 Startup is done when the log shows `Started ApiGatewayApplication`. It takes up to about **60 s** before the gateway knows a freshly started service: the registry refreshes its answers every 30 s, and the gateway re-reads them every 30 s. Until then that service's routes answer `503`, which is normal. Don't hammer them in that window: about ten failed calls open the circuit breaker, which then answers `503` for 10 s before trying again.
 
@@ -84,13 +87,14 @@ curl -s -o /dev/null -w "%{http_code}\n" http://192.168.1.10:8080/login         
 curl -s http://192.168.1.10:8080/actuator/health/services
 ```
 
-**Login redirect check (important):** open `http://192.168.1.10:8080/oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid&redirect_uri=<DEV_CLIENT_REDIRECT_URI>&code_challenge=abc&code_challenge_method=S256` in a browser. The address bar must show **`http://192.168.1.10:8080/login`**. If it shows `192.168.1.11:8001`, `GATEWAY_TRUSTED_PROXIES` doesn't match your machine's IP.
+**Login redirect check (important):** open `http://192.168.1.10:8080/oauth2/authorize?response_type=code&client_id=platform-dev-client&scope=openid&redirect_uri=<DEV_CLIENT_REDIRECT_URI>&code_challenge=abc&code_challenge_method=S256` in a browser. The address bar must show **`http://192.168.1.10:8080/login`**. If it shows `192.168.1.11:8001`, `GATEWAY_TRUSTED_PROXIES` doesn't match your machine's IP. Always use the LAN address, also on the Proxmox host itself: a request to `http://localhost:8080` reaches the gateway container from the Docker bridge address (`172.x.0.1`), which the regex above does not trust, so its login redirects go to `192.168.1.11:8001`.
 
 ## 5. Operate
 
 | Task | Command |
 |---|---|
 | Logs | `docker compose logs -f --tail 200 api-gateway` |
+| Trace one request | `docker logs api-gateway 2>&1 \| grep <X-Correlation-ID>` (one access line per request; the same id appears in ms-identite-ins's log as `[cid=…]`) |
 | Restart the gateway only | `docker compose restart api-gateway` |
 | Update to the latest code | `git pull && docker compose up -d --build` |
 | Roll back | set `IMAGE_TAG` to the previous tag in `.env`, then `docker compose up -d` |

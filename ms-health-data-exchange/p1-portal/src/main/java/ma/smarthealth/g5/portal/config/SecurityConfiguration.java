@@ -111,12 +111,14 @@ public class SecurityConfiguration {
             JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/", "/index.html", "/app.js", "/styles.css",
+                        .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/medical-scribe/**", "/branding/smart-health-nation-logo.png",
                                 "/api/v1/auth/config", "/favicon.ico").permitAll()
                         .requestMatchers("/api/v1/auth/mock-login").permitAll()
                         .requestMatchers("/api/v1/auth/oidc/token", "/oauth2/callback").permitAll()
                         .requestMatchers("/api/v1/auth/me").authenticated()
+                        .requestMatchers("/api/v1/scribe/**").hasRole("MEDECIN")
                         .requestMatchers("/api/v1/patients/**", "/api/v1/encounters/**",
                                 "/api/v1/exchange/**")
                         .hasAnyRole("MEDECIN", "RECEPTIONNISTE")

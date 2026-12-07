@@ -8,11 +8,13 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.main import FraudAnalyzeRequest, analyze_fraud
+from app.main import FraudAnalyzeRequest
 from external_clients import (
     PAYLOADS,
-    rechercher_consentement_dpi_distant,
+    rechercher_consentements_distants,
     rechercher_dossier_fhir,
+    rechercher_validite_inpe_distante,
+    rechercher_validite_inpe_simulee,
     utiliser_adaptateurs_simules,
 )
 from historique import enregistrer_controle
@@ -155,19 +157,35 @@ def traiter_facturation(
         if simule:
             dossier = json.loads((PAYLOADS / "g1-dpi-v2-pharmacie-demo.json").read_text(encoding="utf-8"))
             accord = True if evenement.ins == "INS-0000000001" else None
+            accord_ia = accord
         else:
-            accord = rechercher_consentement_dpi_distant(evenement.ins)
+            accord, accord_ia = rechercher_consentements_distants(evenement.ins)
             dossier = rechercher_dossier_fhir(evenement.ins) if accord is True else None
         resultat.controles["consentement_dpi"] = accord
+        resultat.controles["aiTrainingAllowed"] = accord_ia
         if accord is True:
             dispensation = controler_dispensation(evenement, dossier, resultat)
+            if dispensation:
+                resultat.dpi_statut = "VERIFIE"
+                resultat.encounter_id = dispensation
+                if evenement.inpe and evenement.date_soins:
+                    periode = (rechercher_validite_inpe_simulee(evenement.inpe) if simule
+                               else rechercher_validite_inpe_distante(evenement.inpe))
+                    if periode:
+                        debut, fin = periode
+                        resultat.controles["validite_inpe"] = debut <= evenement.date_soins <= fin
+                        if not resultat.controles["validite_inpe"]:
+                            resultat.statut = "ALERTE"
+                            resultat.motif = "L’INPE est hors période de validité à la date des soins."
+                        elif all(resultat.controles.get(cle) is True for cle in ("patient", "praticien", "date")):
+                            resultat.statut = "OK"
+                            resultat.motif = "Dispensation et validité INPE confirmées."
         else:
             resultat.motif = "Accès au DPI refusé." if accord is False else "Autorisation d’accès au DPI non confirmée."
+            if accord is False:
+                resultat.dpi_statut = "ACCES_REFUSE"
 
     requete = evenement.requete_scoring()
-    if requete is not None:
-        resultat.scoring = analyze_fraud(requete)
-
     donnees = evenement.model_dump(mode="json", exclude={"event_id", "occurred_at", "correlation_id", "part_amo_remboursee"})
     for champ in ("base_tnr", "code_ngap", "actes_ngap"):
         if donnees[champ] is None:
@@ -175,5 +193,7 @@ def traiter_facturation(
     return ReponseAnalyse.model_validate(enregistrer_controle(
         historique, "kafka.fse.validee.pharmacie" if simule else "kafka.fse.validee.pharmacie.reel",
         donnees, resultat.model_dump(mode="json", exclude_unset=True), None,
-        event_id=str(evenement.event_id), dispensation=dispensation,
+        event_id=str(evenement.event_id), dispensation=dispensation if resultat.statut != "ALERTE" else None,
+        finaliser=lambda analyse, contexte: ReponseAnalyse.avec_score(
+            analyse, requete.model_dump() if requete else None, contexte),
     ))

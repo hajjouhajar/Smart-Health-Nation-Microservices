@@ -8,13 +8,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from uuid import uuid4
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 from decisions import SESSION_DECISIONS, orienter_fse, publier_evenement_suivant
-from main import app
+from kafka_worker import consommer_message
+from main import EXEMPLE_FSE, app
+from external_clients import PAYLOADS
 from stockage import transaction_historique
 
 
@@ -97,3 +100,74 @@ class TestRoutageEtDecision(unittest.TestCase):
         self.assertTrue(publier_evenement_suivant(self.base, producer))
         self.assertEqual(producer.produce.call_args.kwargs["value"], premier)
         self.assertFalse(publier_evenement_suivant(self.base, producer))
+
+    def test_demo_passe_par_les_controles_et_ne_declenche_pas_de_paiement(self):
+        with patch.dict(os.environ, {"USE_MOCK_EXTERNAL": "true"}), patch(
+            "main.lire_json_externe", side_effect=lambda service, chemin, *, corps, jeton: {
+                "fse_id": corps["fse_id"], "part_amo_remboursee": 105, "base_tnr": 150,
+            },
+        ) as liquidation:
+            self.assertEqual(self.client.post("/api/v1/fraud/cases/demo?scenario=FANTOME").status_code, 401)
+            dossiers = []
+            for scenario in ("VALIDE", "FANTOME"):
+                reponse = self.client.post(f"/api/v1/fraud/cases/demo?scenario={scenario}", headers=self.jeton())
+                self.assertEqual(reponse.status_code, 200, reponse.text)
+                dossiers.append(reponse.json())
+        self.assertEqual(liquidation.call_count, 2)
+        valide, fantome = dossiers
+        self.assertEqual(valide["statut"], "AUTO_APPROVED")
+        self.assertEqual(valide["evaluation"]["dpi_statut"], "VERIFIE")
+        self.assertEqual(fantome["statut"], "PENDING_REVIEW")
+        self.assertEqual(fantome["evaluation"]["dpi_statut"], "ABSENT")
+        self.assertEqual(fantome["evaluation"]["scoring"]["top_reasons"][0]["source"], "REGLE")
+        decision = self.client.post(f"/api/v1/fraud/cases/{fantome['id']}/decision", headers=self.jeton(), json={
+            "decision": "APPROVED", "justification": "Contrôle de démonstration.",
+        })
+        self.assertEqual(decision.status_code, 200)
+        self.assertEqual([evenement["type"] for evenement in self.messages()], ["fraude.alerte"])
+
+    def test_evenement_amo_jusqu_aux_ordres_de_paiement(self):
+        contrat = json.loads((PAYLOADS / "EXPECTED-services-transversaux.json").read_text(encoding="utf-8"))
+        rencontre = contrat["verification_rencontre_clinique"]["proposed_response_200"]
+
+        def service_externe(service, chemin):
+            if service == "G5":
+                return {"fraudAuditAllowed": True, "aiTrainingAllowed": True}
+            if service == "G4":
+                return rencontre
+            self.assertEqual(chemin, f"/validites/{EXEMPLE_FSE['inpe_praticien']}")
+            return {"valid_from": "2026-01-01", "valid_until": "2026-12-31"}
+
+        def consommer(fse_id, date):
+            donnees = {
+                "event_id": str(uuid4()), "type": "fse.validee", "version": 1,
+                "occurred_at": "2026-12-05T09:00:00Z", "type_fse": "CONSULTATION",
+                "fse_id": fse_id, "date_soins": date, "ins": EXEMPLE_FSE["ins"],
+                "inpe": EXEMPLE_FSE["inpe_praticien"], "actes_ngap": EXEMPLE_FSE["actes_ngap"],
+                "montant_total": 250, "base_tnr": 150, "part_amo_remboursee": 105,
+            }
+            consumer = Mock()
+            consumer.commit.return_value = []
+            consommer_message(consumer, SimpleNamespace(value=lambda: json.dumps(donnees)), self.base)
+            consumer.commit.assert_called_once()
+
+        with patch.dict(os.environ, {"USE_MOCK_EXTERNAL": "false", "FRAUDE_G4_NGAP_VERIFIE": "true",
+                                      "FRAUDE_INPE_PATH": "/validites/{inpe}"}), \
+                patch("external_clients.lire_json_externe", side_effect=service_externe):
+            consommer("FSE-NORMALE", EXEMPLE_FSE["date_soin"])
+            consommer("FSE-SANS-ENCOUNTER", "2026-12-05")
+
+        route = "/api/v1/fraud/cases"
+        dossier, = self.client.get(route, headers=self.jeton()).json()
+        self.assertEqual(dossier["evaluation"]["dpi_statut"], "ABSENT")
+        self.assertGreaterEqual(dossier["evaluation"]["scoring"]["risk_score"], 0.70)
+        reponse = self.client.post(f"{route}/{dossier['id']}/decision", headers=self.jeton(), json={
+            "decision": "APPROVED", "justification": "Justification de test de l’agent AMO.",
+        })
+        self.assertEqual(reponse.status_code, 200)
+        evenements = self.messages()
+        self.assertEqual([(e["type"], e["fse_id"], e.get("montant")) for e in evenements], [
+            ("paiement.ordonne", "FSE-NORMALE", 105),
+            ("fraude.alerte", "FSE-SANS-ENCOUNTER", None),
+            ("paiement.ordonne", "FSE-SANS-ENCOUNTER", 105),
+        ])

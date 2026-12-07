@@ -28,6 +28,16 @@ public class MedicalScribeService {
  public record PageResponse(List<JobResponse> content,int page,int size,long totalElements,int totalPages,Map<String,Long> counts){}
  public PageResponse list(int page,int size,ScribeJobStatus status,String q){
   String doctor=identity.requireDoctor();if(page<0||size<1||size>50||q.length()>100)throw new ScribeException(HttpStatus.BAD_REQUEST,"Pagination ou recherche invalide");
+  String patient=consultations.scopedPatient();
+  if(patient!=null){
+   var encounters=consultations.authorized().stream().map(ConsultationContext::encounterId).toList();
+   var counts=new LinkedHashMap<String,Long>();
+   for(var s:ScribeJobStatus.values())counts.put(s.name(),0L);
+   if(encounters.isEmpty())return new PageResponse(List.of(),page,size,0,0,counts);
+   var scoped=jobs.searchScoped(doctor,patient,encounters,status,q.replace("%","").replace("_",""),PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt")));
+   for(var s:ScribeJobStatus.values())counts.put(s.name(),jobs.countByDoctorInpeAndPatientInsAndEncounterIdInAndStatus(doctor,patient,encounters,s));
+   return new PageResponse(scoped.stream().map(this::response).toList(),page,size,scoped.getTotalElements(),scoped.getTotalPages(),counts);
+  }
   var result=jobs.search(doctor,status,q.replace("%","").replace("_",""),PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt")));
   var counts=new LinkedHashMap<String,Long>();for(var s:ScribeJobStatus.values())counts.put(s.name(),jobs.countByDoctorInpeAndStatus(doctor,s));
   return new PageResponse(result.stream().map(this::response).toList(),page,size,result.getTotalElements(),result.getTotalPages(),counts);

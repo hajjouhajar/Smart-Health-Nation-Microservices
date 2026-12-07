@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
  *     per account, replacing the previous one) and the code sent ({@link OtpSender}). Nothing tells
  *     the caller whether the CIN exists; a new code is not sent before the cooldown.</li>
  *     <li>{@link #verify}: the code must match, not be expired, and fewer than {@code maxAttempts}
- *     wrong codes may have been tried; a used or exhausted code is deleted.</li>
+ *     wrong codes may have been tried. A used or expired code is deleted; an exhausted one is kept but
+ *     refused, so the resend cooldown still applies after a lockout.</li>
  * </ul>
  * Eligible accounts: ACTIF, with a CIN, not SUPER_ADMIN (administrators log in with a password).
  */
@@ -105,6 +106,11 @@ public class OtpService {
             return Optional.empty();
         }
         OtpChallenge challenge = pending.get();
+        if (challenge.getAttempts() >= properties.maxAttempts()) {
+            // Exhausted: the row stays (its sentAt keeps enforcing the resend cooldown) but no code works.
+            passwordEncoder.matches("0", dummyHash);
+            return Optional.empty();
+        }
         if (!challenge.getExpiresAt().isAfter(clock.instant())) {
             challenges.delete(challenge);
             return Optional.empty();
@@ -115,7 +121,8 @@ public class OtpService {
         }
         challenge.setAttempts(challenge.getAttempts() + 1);
         if (challenge.getAttempts() >= properties.maxAttempts()) {
-            challenges.delete(challenge);
+            // Not deleted: deleting the row would also drop sentAt, so a new code could be requested at
+            // once and the attempt limit would be bypassed. requestCode replaces it after the cooldown.
             log.info("One-time password of account {} discarded after {} wrong attempts.",
                     challenge.getUserId(), challenge.getAttempts());
         }

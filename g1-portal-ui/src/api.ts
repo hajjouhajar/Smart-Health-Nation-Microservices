@@ -16,6 +16,8 @@ export interface RequestActor {
 }
 
 function getHeaders(actor: RequestActor): HeadersInit {
+  const token = getSessionToken();
+  if (token) return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Actor-Role': actor.role,
@@ -25,6 +27,77 @@ function getHeaders(actor: RequestActor): HeadersInit {
     headers['X-Actor-Ins'] = actor.ins;
   }
   return headers;
+}
+
+export function getSessionToken(): string | null {
+  return window.sessionStorage?.getItem('token') || window.localStorage?.getItem('token') || null;
+}
+
+export type CaseStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'AUTO_APPROVED';
+export type CaseDecision = 'APPROVED' | 'REJECTED';
+export type Reason = { feature: string; libelle: string; valeur: unknown; impact: number | null; source: string };
+export interface FraudCase {
+  id: string;
+  fse_id: string;
+  statut: CaseStatus;
+  montant: string | null;
+  cree_le: string;
+  decide_le: string | null;
+  decide_par: string | null;
+  justification: string | null;
+  evaluation: {
+    motif: string;
+    ins?: string;
+    inpe_praticien?: string;
+    montant_total_facture?: number | string;
+    base_tnr?: number | string;
+    dpi_statut?: string;
+    encounter_id?: string;
+    demonstration?: boolean;
+    controles?: { aiTrainingAllowed?: boolean | null };
+    scoring?: { risk_score?: number | null; fraud_score?: number; top_reasons?: (Reason | string)[] };
+  };
+}
+
+const CASES = '/api/v1/fraud/cases';
+
+async function fraudRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getSessionToken();
+  if (!token) throw new Error('Connectez-vous avec un jeton AMO valide.');
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+  });
+  if (response.status === 401) throw new Error('Session expirée ou jeton invalide.');
+  if (response.status === 403) throw new Error('Un compte Inspecteur AMO est requis.');
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body === null) {
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `API fraude indisponible (HTTP ${response.status}).`);
+  }
+  return body as T;
+}
+
+export async function listFraudCases(signal?: AbortSignal): Promise<FraudCase[]> {
+  const statuses: CaseStatus[] = ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'AUTO_APPROVED'];
+  const groups = await Promise.all(statuses.map(async (statut) => {
+    const dossiers: FraudCase[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const page = await fraudRequest<FraudCase[]>(`${CASES}?statut=${statut}&limit=100&offset=${offset}`, { signal });
+      dossiers.push(...page);
+      if (page.length < 100) return dossiers;
+    }
+  }));
+  return groups.flat().sort((a, b) => Date.parse(b.cree_le) - Date.parse(a.cree_le));
+}
+
+export function submitFraudDecision(id: string, decision: CaseDecision, justification: string) {
+  return fraudRequest<FraudCase>(`${CASES}/${encodeURIComponent(id)}/decision`, {
+    method: 'POST', body: JSON.stringify({ decision, justification }),
+  });
+}
+
+export function submitFraudDemo(scenario: 'VALIDE' | 'FANTOME') {
+  return fraudRequest<FraudCase>(`${CASES}/demo?scenario=${scenario}`, { method: 'POST' });
 }
 
 export async function verifyDgsn(cnie: string, actor: RequestActor): Promise<DgsnVerifyResponse> {

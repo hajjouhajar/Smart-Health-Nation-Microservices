@@ -9,7 +9,9 @@ import java.time.Instant;
 
 /**
  * The pending one-time password of an account: at most one per account (a new code replaces the
- * previous one). Only the hash is stored; the row is deleted once the code is used or exhausted.
+ * previous one). Only the hash is stored; the row is deleted once the code is used or expired. An
+ * exhausted code (max wrong attempts) keeps its row, refused, until a new code replaces it after the
+ * resend cooldown.
  */
 @Entity
 @Table(name = "otp_challenge")
@@ -31,7 +33,7 @@ public class OtpChallenge {
     @Column(name = "sent_at", nullable = false)
     private Instant sentAt;
 
-    /** Wrong codes tried so far; the code is discarded when it reaches the maximum. */
+    /** Wrong codes tried so far; the code is refused once it reaches the maximum. */
     @Column(nullable = false)
     private int attempts;
 

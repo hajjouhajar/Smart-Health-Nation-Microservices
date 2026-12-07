@@ -92,9 +92,30 @@ class OtpServiceTest {
         assertThat(service.verify(CIN, wrong)).isEmpty();
         assertThat(stored.get().getAttempts()).isEqualTo(2);
         assertThat(service.verify(CIN, wrong)).isEmpty();          // 3rd wrong attempt = max
-        assertThat(stored.get()).isNull();
+        assertThat(stored.get()).as("kept, so the resend cooldown still applies").isNotNull();
+        assertThat(stored.get().getAttempts()).isEqualTo(3);
 
         assertThat(service.verify(CIN, code)).as("even the right code is refused now").isEmpty();
+        assertThat(stored.get().getAttempts()).as("no further counting once exhausted").isEqualTo(3);
+    }
+
+    @Test
+    void lockoutDoesNotBypassTheResendCooldown() {
+        service.requestCode(CIN);
+        String wrong = sentCode.get().equals("000000") ? "111111" : "000000";
+        for (int i = 0; i < 3; i++) {
+            assertThat(service.verify(CIN, wrong)).isEmpty();
+        }
+
+        clock.advance(Duration.ofSeconds(5));
+        service.requestCode(CIN);
+        verify(sender, times(1)).send(eq(account), anyString(), any());   // still in the cooldown
+
+        clock.advance(Duration.ofSeconds(56));                              // 61 s after the first code
+        service.requestCode(CIN);
+        verify(sender, times(2)).send(eq(account), anyString(), any());
+        assertThat(stored.get().getAttempts()).as("fresh code, attempts reset").isZero();
+        assertThat(service.verify(CIN, sentCode.get())).contains(account);
     }
 
     @Test

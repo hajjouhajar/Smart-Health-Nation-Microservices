@@ -282,6 +282,7 @@ function showWorkspace() {
   sessionStorage.setItem("g5.activeHospitalId", selected);
   persistPatientContext();
   if (state.user.role === "MEDECIN") loadExchangeRequests();
+  window.dispatchEvent(new CustomEvent("g5:session", {detail: {displayName: state.user.displayName, role: state.user.role}}));
   if (state.user.role === "MEDECIN" && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
 }
 
@@ -303,6 +304,7 @@ function logout(message = "") {
   elements.encounterView.classList.add("hidden");
   elements.exchangeView.classList.add("hidden");
   if (message) elements.loginError.textContent = message;
+  window.dispatchEvent(new CustomEvent("g5:session", {detail: null}));
 }
 
 function showNotice(message, isError = false) {
@@ -553,6 +555,7 @@ function statusLabel(status) {
 }
 
 function openExchangeList() {
+  window.dispatchEvent(new CustomEvent("g5:section", {detail: "exchange"}));
   state.exchangeMode = "list";
   elements.patientView.classList.add("hidden");
   elements.encounterView.classList.add("hidden");
@@ -630,6 +633,7 @@ async function loadExchangeRequests() {
 }
 
 async function openExchangeForm() {
+  window.dispatchEvent(new CustomEvent("g5:section", {detail: "exchange"}));
   if (!state.patient || state.user.role !== "MEDECIN") return;
   state.exchangeMode = "new";
   elements.patientView.classList.add("hidden");
@@ -839,11 +843,20 @@ elements.loginButton.addEventListener("click", login);
 elements.logoutButton.addEventListener("click", () => logout());
 elements.searchForm.addEventListener("submit", searchPatient);
 elements.openExchangeList.addEventListener("click", openExchangeList);
-document.querySelector("#open-discharge").addEventListener("click", () => window.G5Discharge.open({
-  user: state.user, hospitalId: state.activeHospitalId,
-  hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
-  request, logout, openPatients: () => {}, openExchange: openExchangeList
-}));
+document.querySelector("#open-discharge").addEventListener("click", () => {
+  window.dispatchEvent(new CustomEvent("g5:section", {detail: "discharge"}));
+  window.G5Discharge.open({
+    user: state.user, hospitalId: state.activeHospitalId,
+    hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
+    request,
+    logout,
+    openPatients: () => {
+      elements.exchangeView.classList.add("hidden");
+      window.dispatchEvent(new CustomEvent("g5:section", {detail: "patients"}));
+    },
+    openExchange: openExchangeList
+  });
+});
 elements.hospitalSelect.addEventListener("change", event => {
   state.activeHospitalId = event.target.value;
   sessionStorage.setItem("g5.activeHospitalId", state.activeHospitalId);

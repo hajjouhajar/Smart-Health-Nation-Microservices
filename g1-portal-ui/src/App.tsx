@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { RequestActor } from './api';
-import { Navbar } from './components/Navbar';
+import { Navbar, type PortalView } from './components/Navbar';
+import { InvestigatorView } from './components/InvestigatorView';
 import { PatientView } from './components/PatientView';
 import { ReceptionistView } from './components/ReceptionistView';
 import { Activity } from 'lucide-react';
 
 export function App() {
-  const [activeView, setActiveView] = useState<'receptionist' | 'patient'>('receptionist');
+  const [activeView, setActiveView] = useState<PortalView>(
+    window.location.pathname === '/inspecteur-amo' ? 'investigator' : 'receptionist',
+  );
   const [actor, setActor] = useState<RequestActor>({
     role: 'RECEPTIONNISTE',
     id: 'rec-rabat-01',
@@ -24,9 +27,7 @@ export function App() {
       <main className="main-content">
         {activeView === 'receptionist' ? (
           <ReceptionistView actor={actor} />
-        ) : (
-          <PatientView actor={actor} />
-        )}
+        ) : activeView === 'patient' ? <PatientView actor={actor} /> : <InvestigatorView />}
       </main>
 
       <footer className="footer">

@@ -86,7 +86,7 @@ class TnrLiquidationServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"HOSPITALISATION, 0.90, 135.00, 115.00", "ALD, 1.00, 150.00, 100.00"})
+    @CsvSource({"HOSPITALISATION, 0.80, 120.00, 130.00", "ALD, 1.00, 150.00, 100.00"})
     void appliqueLeTauxDuParcours(
             String parcours, String taux, String remboursement, String resteACharge
     ) {

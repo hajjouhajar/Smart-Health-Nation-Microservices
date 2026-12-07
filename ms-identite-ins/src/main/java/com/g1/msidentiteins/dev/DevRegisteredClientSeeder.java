@@ -33,12 +33,15 @@ import java.util.UUID;
  *     <li>the back-office client: client_credentials with the {@code comptes.gestion} scope, to call
  *     the account-management API;</li>
  *     <li>the other groups' machine clients ({@link ServiceClientsProperties}): client_credentials with
- *     their scopes, each created only if its secret is set.</li>
+ *     their scopes, each created only if its secret is set;</li>
+ *     <li>the groups' frontend login clients ({@link FrontendClientsProperties}): authorization_code
+ *     with PKCE, public (no secret) or confidential, each created only if it has a redirect URI.</li>
  * </ul>
  */
 @Component
 @ConditionalOnProperty(name = "identity.seed-clients", havingValue = "true")
-@EnableConfigurationProperties({DevClientProperties.class, DevBackofficeClientProperties.class, ServiceClientsProperties.class})
+@EnableConfigurationProperties({DevClientProperties.class, DevBackofficeClientProperties.class, ServiceClientsProperties.class,
+        FrontendClientsProperties.class})
 class DevRegisteredClientSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevRegisteredClientSeeder.class);
@@ -48,15 +51,17 @@ class DevRegisteredClientSeeder implements ApplicationRunner {
     private final DevClientProperties properties;
     private final DevBackofficeClientProperties backoffice;
     private final ServiceClientsProperties serviceClients;
+    private final FrontendClientsProperties frontendClients;
 
     DevRegisteredClientSeeder(RegisteredClientRepository clients, PasswordEncoder passwordEncoder,
                               DevClientProperties properties, DevBackofficeClientProperties backoffice,
-                              ServiceClientsProperties serviceClients) {
+                              ServiceClientsProperties serviceClients, FrontendClientsProperties frontendClients) {
         this.clients = clients;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
         this.backoffice = backoffice;
         this.serviceClients = serviceClients;
+        this.frontendClients = frontendClients;
     }
 
     @Override
@@ -112,6 +117,38 @@ class DevRegisteredClientSeeder implements ApplicationRunner {
                             .accessTokenTimeToLive(client.accessTokenTtl())
                             .build())
                     .build());
+        });
+
+        frontendClients.frontendClients().forEach((name, client) -> {
+            if (!client.configured()) {
+                log.info("OAuth2 frontend client '{}' not configured (no redirect URI): not created", name);
+                return;
+            }
+            RegisteredClient.Builder builder = RegisteredClient.withId(UUID.randomUUID().toString())
+                    .clientId(client.clientId())
+                    .clientIdIssuedAt(Instant.now())
+                    .clientName("Frontend " + name)
+                    .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                    .redirectUris(uris -> uris.addAll(client.redirectUris()))
+                    .scope(OidcScopes.OPENID)
+                    .scope(OidcScopes.PROFILE)
+                    .clientSettings(ClientSettings.builder()
+                            .requireProofKey(true)              // PKCE (S256) mandatory
+                            .requireAuthorizationConsent(false)
+                            .build())
+                    .tokenSettings(TokenSettings.builder()
+                            .accessTokenTimeToLive(client.accessTokenTtl())
+                            .reuseRefreshTokens(false)
+                            .build());
+            if (client.isPublic()) {
+                // browser app: no secret to keep, PKCE proves the code exchange
+                builder.clientAuthenticationMethod(ClientAuthenticationMethod.NONE);
+            } else {
+                builder.clientSecret(passwordEncoder.encode(client.clientSecret()))
+                        .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                        .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN);
+            }
+            seed(builder.build());
         });
     }
 

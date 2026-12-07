@@ -1,4 +1,5 @@
 import React,{useEffect,useRef} from 'react';
+import BrandLogo from './BrandLogo';
 export const reportFields={motif_consultation:'Motif de consultation',histoire_clinique:'Histoire de la maladie',antecedents_allergies:'Antécédents et allergies',examen_observations:'Examen clinique',examens_complementaires:'Examens complémentaires',evaluation_diagnostic:'Évaluation et diagnostic',traitement_conduite:'Prise en charge et conduite à tenir',recommandations_suivi:'Recommandations et suivi',conclusion_clinique:'Conclusion clinique'};
 export const soapGroups=[{title:'S — Informations subjectives',fields:['motif_consultation','histoire_clinique','antecedents_allergies']},{title:'O — Observations objectives',fields:['examen_observations','examens_complementaires']},{title:'A — Évaluation clinique',fields:['evaluation_diagnostic','conclusion_clinique']},{title:'P — Plan et conduite à tenir',fields:['traitement_conduite','recommandations_suivi']}];
 export const isSpecified=value=>!!value?.trim()&&!/^non (précisé|precise|renseigné|renseigne)$/i.test(value.trim());
@@ -9,7 +10,7 @@ export function clinicalSections(report={},template='CONSULTATION'){
 const formatDate=value=>value?new Date(value).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'Non renseignée';
 export function ClinicalDocument({report,template='CONSULTATION',job,local=false}){
  const context=job?.consultation;return <article className="scribe-document" aria-label="Aperçu du compte rendu">
-  <div className="scribe-document-institution"><strong>{context?.establishment||'Établissement non renseigné'}</strong><span>Service : {context?.medicalService||'Non renseigné'}</span></div>
+  <div className="scribe-document-institution"><BrandLogo className="scribe-report-logo"/><div className="scribe-institution-details"><strong>{context?.establishment||'Établissement non renseigné'}</strong><span>Service : {context?.medicalService||'Non renseigné'}</span></div></div>
   <header><p className="scribe-eyebrow">{template==='SOAP'?'Note clinique':'Consultation médicale'}</p><h2>{template==='SOAP'?'NOTE CLINIQUE SOAP':'COMPTE RENDU DE CONSULTATION'}</h2><span className={`scribe-document-state ${job?.validatedAt?'validated':''}`}>{job?.validatedAt?'COMPTE RENDU VALIDÉ':'BROUILLON — NON VALIDÉ'}</span></header>
   <dl className="scribe-document-patient"><div><dt>Patient</dt><dd>{context?.patientName||'Identité non renseignée'}</dd></div><div><dt>Date de consultation</dt><dd>{formatDate(context?.consultationDate)}</dd></div><div><dt>INS</dt><dd>{job?.patientIns||'Non renseigné'}</dd></div><div><dt>Médecin responsable</dt><dd>{job?.doctorInpe||'Non renseigné'}</dd></div><div><dt>Consultation</dt><dd>{job?.encounterId||'Non renseignée'}</dd></div><div><dt>Date du document</dt><dd>{formatDate(job?.validatedAt||job?.updatedAt)}</dd></div></dl>
   {local&&<p className="scribe-local-note">Aperçu de modifications non enregistrées.</p>}

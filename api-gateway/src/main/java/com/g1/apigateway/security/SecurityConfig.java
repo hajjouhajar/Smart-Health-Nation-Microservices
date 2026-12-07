@@ -7,6 +7,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.web.access.server.BearerTokenServerAccessDeniedHandler;
 import org.springframework.security.oauth2.server.resource.web.server.BearerTokenServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
@@ -17,6 +18,8 @@ import org.springframework.security.web.server.savedrequest.NoOpServerRequestCac
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+
+import java.util.Collection;
 
 /**
  * Edge security: stateless OAuth2 resource server validating JWTs issued by ms-identite-ins.
@@ -61,6 +64,11 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource(corsProperties)))
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(PUBLIC_PATHS).permitAll()
+                        .pathMatchers("/api/v1/fraud/cases", "/api/v1/fraud/cases/**",
+                                "/api/v1/fraude/cases", "/api/v1/fraude/cases/**")
+                        .access((authentication, context) -> authentication
+                                .map(token -> new AuthorizationDecision(amoAgent(token)))
+                                .defaultIfEmpty(new AuthorizationDecision(false)))
                         .pathMatchers("/api/v1/identite/stats", "/api/v1/amo/stats", "/api/v1/fraude/stats")
                         .access((authentication, context) -> authentication
                                 .map(token -> new AuthorizationDecision(StatsAccess.allows(token)))
@@ -74,6 +82,16 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .build();
+    }
+
+    private static boolean amoAgent(org.springframework.security.core.Authentication token) {
+        if (!(token instanceof JwtAuthenticationToken jwt) || !token.isAuthenticated()) {
+            return false;
+        }
+        var claims = jwt.getToken().getClaims();
+        return claims.get("uid") instanceof String uid && !uid.isBlank()
+                && claims.get("roles") instanceof Collection<?> roles
+                && (roles.contains("AGENT_AMO") || roles.contains("ROLE_AGENT_AMO"));
     }
 
     static CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {

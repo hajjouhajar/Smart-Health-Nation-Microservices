@@ -19,10 +19,13 @@ spring:
       max-request-size: 21MB
       file-size-threshold: 21MB
 scribe:
+  exchange:
+    enabled: ${SCRIBE_EXCHANGE_ENABLED:false}
+    base-url: ${HEALTH_DATA_EXCHANGE_URL:http://localhost:8013}
   draft-ttl-hours: 24
   mock-g4-failure: false
   pdf:
-    logo-path: ${SCRIBE_PDF_LOGO_PATH:classpath:/branding/logo-maroc-smart-health-nation.png}
+    logo-path: ${SCRIBE_PDF_LOGO_PATH:classpath:/branding/smart-health-nation-logo.png}
     establishment: ${SCRIBE_PDF_ESTABLISHMENT:}
     medical-service: ${SCRIBE_PDF_MEDICAL_SERVICE:}
   ai:

@@ -250,7 +250,7 @@ son URL, puis lancer les tests habituels.
 ## Revue AMO et retour de paiement
 
 En mode réel (`USE_MOCK_EXTERNAL=false`), le worker oriente les événements
-plats `fse.validee`. Un score inférieur à 0,40 avec une part AMO liquidée
+`fse.validee`. Un contrôle conforme, un score inférieur à 0,40 et une part AMO liquidée
 alimente `paiement.ordonne`. À partir de 0,40, le worker crée un dossier
 `PENDING_REVIEW` et publie `fraude.alerte`. Un score ou un montant
 manquant envoie également la FSE en revue. Une approbation exige que
@@ -267,3 +267,16 @@ d'une même FSE réutilise son orientation.
   l'outbox. En cas d'échec Kafka, il réessaie avec le même identifiant
   d'événement et la même référence de paiement. Garder le worker démarré
   pour publier les décisions prises via l'API.
+
+- `POST /api/v1/fraud/cases/demo?scenario=VALIDE|FANTOME` appelle le
+  calculateur TNR via `FRAUDE_AMO_BASE_URL`, puis utilise le même contrôle,
+  la même persistance et les mêmes décisions en mode simulé.
+  Les FSE fictives sont marquées comme telles et ne produisent aucun ordre
+  de paiement. Les alertes fictives sont identifiées dans `fraude.alerte`.
+- Pour les consultations réelles, G5 fournit séparément `fraudAuditAllowed`
+  pour lire le DPI et `aiTrainingAllowed` pour exécuter le modèle. Activer
+  `FRAUDE_G4_NGAP_VERIFIE` uniquement si G4 publie des actes NGAP vérifiés.
+  Renseigner le référentiel INPE avec `FRAUDE_INPE_BASE_URL`,
+  `FRAUDE_INPE_TOKEN` et un `FRAUDE_INPE_PATH` contenant `{inpe}`.
+  L’adaptateur attend deux dates ISO, `valid_from` et `valid_until`.
+  Un contrôle incomplet reste en revue.

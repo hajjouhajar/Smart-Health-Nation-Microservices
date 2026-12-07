@@ -59,12 +59,40 @@ def actualiser_frequence(
 
 def enregistrer_controle(
     destination: DestinationHistorique, session: str, fse: dict, reponse: dict, consultation: str | None,
-    *, event_id: str | None = None, dispensation: str | None = None,
+    *, event_id: str | None = None, dispensation: str | None = None, finaliser=None,
 ) -> dict:
     contenu = json.dumps(fse, sort_keys=True).encode("utf-8")
     empreinte = hashlib.sha256(contenu).hexdigest()
     fse_id = fse["fse_id"]
     actes = set(fse.get("actes_ngap", []))
+
+    def avec_contexte(base, resultat: dict) -> dict:
+        if not finaliser:
+            return resultat
+        contexte = {}
+        if resultat["controles"].get("aiTrainingAllowed") is True and "date_soin" in fse:
+            fin = date.fromisoformat(fse["date_soin"])
+            lignes = base.execute(
+                """SELECT a.praticien, a.consultation, s.resultat
+                   FROM acte_frequence a JOIN soumission s ON s.session=a.session AND s.fse_id=a.fse_id
+                   WHERE a.session=? AND a.ins=? AND a.date_soin BETWEEN ? AND ? AND a.fse_id<>?
+                   GROUP BY a.praticien, a.consultation, s.resultat""",
+                (session, fse["ins"], (fin - timedelta(days=29)).isoformat(), fin.isoformat(), fse_id),
+            ).fetchall()
+            visites = {(praticien, reference) for praticien, reference, analyse in lignes
+                       if json.loads(analyse).get("controles", {}).get("aiTrainingAllowed") is True}
+            if visites:
+                contexte = {
+                    "acts_last_30d": len(visites) + 1,
+                    "provider_pair_density": sum(praticien == fse["inpe_praticien"] for praticien, _ in visites)
+                    / len(visites),
+                }
+        return finaliser(resultat, contexte)
+
+    def rejouer(base, resultat: dict) -> dict:
+        if "aiTrainingAllowed" in reponse["controles"]:
+            resultat["controles"]["aiTrainingAllowed"] = reponse["controles"]["aiTrainingAllowed"]
+        return {**avec_contexte(base, resultat), "rejouee": True}
 
     with transaction_historique(destination, session) as base:
         if event_id is not None:
@@ -83,7 +111,7 @@ def enregistrer_controle(
                     if reponse["controles"].get("consentement_dpi") is True
                     else reponse
                 )
-                return {**resultat, "rejouee": True}
+                return rejouer(base, resultat)
             base.execute(
                 "INSERT INTO evenement_fse VALUES (?, ?, ?)",
                 (session, event_id, fse_id),
@@ -97,11 +125,11 @@ def enregistrer_controle(
             if precedent[0] != empreinte:
                 raise ReferenceFSEReutilisee(fse_id)
             if reponse["controles"].get("consentement_dpi") is not True:
-                return {**reponse, "rejouee": True}
+                return rejouer(base, reponse)
             reponse_precedente = json.loads(precedent[1])
             if reponse_precedente["controles"].get("frequence") is not None:
                 actualiser_frequence(base, session, fse, actes, reponse_precedente)
-            return {**reponse_precedente, "rejouee": True}
+            return rejouer(base, reponse_precedente)
 
         if dispensation:
             precedente = base.execute(
@@ -118,7 +146,7 @@ def enregistrer_controle(
                     "INSERT INTO acte_facture VALUES (?, ?, ?, ?)",
                     (session, dispensation, "MedicationDispense", fse_id),
                 )
-        elif consultation and reponse["statut"] == "OK":
+        elif consultation and reponse["statut"] != "ALERTE":
             lignes = base.execute(
                 "SELECT acte, fse_id FROM acte_facture WHERE session=? AND consultation=?",
                 (session, consultation),
@@ -146,6 +174,7 @@ def enregistrer_controle(
                 )
                 actualiser_frequence(base, session, fse, actes, reponse)
 
+        reponse = avec_contexte(base, reponse)
         base.execute(
             "INSERT INTO soumission VALUES (?, ?, ?, ?)",
             (session, fse_id, empreinte, json.dumps(reponse)),

@@ -191,6 +191,18 @@ class GatewayRoutingSecurityIntegrationTest {
     }
 
     @Test
+    void corsPreflightForTheTokenEndpointFromAViteFrontendSucceeds() {
+        // a public client (React/Vite) exchanges its login code in the browser
+        webTestClient.options().uri("/oauth2/token")
+                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Content-Type")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173");
+    }
+
+    @Test
     void corsPreflightFromUnknownOriginIsRejected() {
         webTestClient.options().uri("/api/v1/ins/ping")
                 .header(HttpHeaders.ORIGIN, "http://evil.example")

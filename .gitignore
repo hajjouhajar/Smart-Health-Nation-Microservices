@@ -28,3 +28,4 @@ ms-entrepot-omop/data/generated/
 # Historique SQLite de la démo fraude
 /ms-ia-fraude/.demo-fraude.sqlite3*
 /ms-ia-fraude/.kafka-fraude.sqlite3*
+AGENTS.md

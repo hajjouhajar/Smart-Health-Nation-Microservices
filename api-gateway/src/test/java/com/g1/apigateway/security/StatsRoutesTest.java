@@ -2,6 +2,7 @@ package com.g1.apigateway.security;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,22 @@ class StatsRoutesTest {
 
     private static Jwt.Builder token(String value) {
         return Jwt.withTokenValue(value).header("alg", "RS256").subject("supervision-test");
+    }
+
+    @Test
+    void transmetLesDecisionsUniquementPourUnAgentAmoIdentifie() {
+        String path = "/api/v1/fraud/cases/test/decision";
+        WireMockServer fraude = BACKENDS.get("fraude");
+        fraude.stubFor(post(urlEqualTo(path)).willReturn(okJson("{\"statut\":\"APPROVED\"}")));
+        when(decoder.decode("patient")).thenReturn(Mono.just(token("patient").claim("roles", List.of("PATIENT")).build()));
+        when(decoder.decode("agent")).thenReturn(Mono.just(token("agent")
+                .claim("roles", List.of("AGENT_AMO")).claim("uid", "42").build()));
+        client.post().uri(path).exchange().expectStatus().isUnauthorized();
+        client.post().uri(path).headers(h -> h.setBearerAuth("patient")).exchange().expectStatus().isForbidden();
+        client.post().uri(path).headers(h -> h.setBearerAuth("agent"))
+                .bodyValue(Map.of("decision", "APPROVED", "justification", "Contrôle effectué"))
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$.statut").isEqualTo("APPROVED");
+        fraude.verify(1, postRequestedFor(urlEqualTo(path)).withHeader("Authorization", equalTo("Bearer agent")));
     }
 
     private static WireMockServer startBackend() {

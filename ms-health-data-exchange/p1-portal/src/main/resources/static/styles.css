@@ -19,10 +19,12 @@ button, select { cursor: pointer; }
 .app-shell { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { height: 78px; padding: 0 max(6vw, 24px); display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; gap: 12px; align-items: center; color: var(--ink); text-decoration: none; }
-.brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: var(--blue); color: white; font: 800 29px Manrope, sans-serif; }
+.brand-logo { display: block; width: 80px; height: 68px; object-fit: contain; }
 .brand strong, .brand small { display: block; letter-spacing: .09em; }
 .brand strong { font: 800 12px Manrope, sans-serif; }
 .brand small { margin-top: 4px; color: var(--muted); font-size: 9px; font-weight: 700; }
+.brand-context strong { letter-spacing: 0; }
+@media(max-width:550px) { .brand-logo { width: 65px; height: 60px; } .brand-context { display: none; } }
 .session-actions { display: flex; align-items: center; gap: 24px; }
 .secure-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .secure-dot { width: 7px; height: 7px; border-radius: 50%; background: #47a68d; }
@@ -156,4 +158,68 @@ footer { min-height: 52px; padding: 0 max(6vw, 24px); display: flex; align-items
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
+/* Professional shell shared by the dossier, sharing workflow and AI assistant. */
+.professional .topbar { position: sticky; top: 0; z-index: 20; padding: 0 30px; }
+.professional-sidebar { position: fixed; top: 78px; bottom: 0; left: 0; z-index: 15; width: 252px; padding: 28px 18px 20px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; background: #fff; border-right: 1px solid var(--line); }
+.sidebar-heading { padding: 0 10px; }
+.sidebar-kicker { display: block; margin-bottom: 9px; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .13em; }
+.sidebar-heading > strong { font-size: 17px; letter-spacing: -.02em; }
+.sidebar-profile { display: flex; align-items: center; gap: 11px; padding: 16px 10px 22px; border-bottom: 1px solid var(--line); }
+.sidebar-profile > div { min-width: 0; }
+.sidebar-profile strong { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.sidebar-profile .role-badge { font-size: 9px; margin-top: 5px; }
+.sidebar-avatar { flex: 0 0 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: #e5f3f0; color: var(--blue); font-size: 12px; font-weight: 750; }
+.sidebar-section-label { display: block; margin: 0 10px; color: #8493a0; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.workspace-navigation { display: grid; gap: 7px; margin-top: -8px; }
+.workspace-nav { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 49px; padding: 13px 12px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #607482; text-align: left; font-size: 12px; font-weight: 600; }
+.workspace-nav svg { width: 21px; height: 21px; flex-shrink: 0; }
+.workspace-nav small { display: block; margin-top: 4px; color: #7a9398; font-size: 10px; font-weight: 400; }
+.workspace-nav:hover:not(:disabled) { background: #f3f8f7; color: var(--blue); }
+.workspace-nav.active { border-color: #d1e9e3; background: #eaf5f1; color: #146b69; }
+.workspace-nav:disabled { cursor: not-allowed; opacity: .55; }
+.workspace-nav:focus-visible, .professional .button:focus-visible { outline: 3px solid #92c6bf; outline-offset: 3px; }
+.sidebar-context { padding: 17px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafb; }
+.sidebar-context .sidebar-section-label { margin: 0 0 12px; }
+.sidebar-context > strong { display: block; font-size: 11px; overflow-wrap: anywhere; }
+.sidebar-context > span:last-child { display: block; margin-top: 7px; color: var(--muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.sidebar-hospital { margin-top: auto; min-width: 0; padding: 15px 10px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.sidebar-foot { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--muted); font-size: 10px; }
+.professional main { width: auto; max-width: none; margin: 0 0 0 252px; padding: 32px clamp(22px, 3vw, 50px); }
+.professional .workspace { padding: 0 0 30px; }
+.professional .workspace-heading { min-height: 102px; align-items: center; }
+.professional .workspace-heading h1 { font-size: 30px; }
+.professional .app-shell > footer { margin-left: 252px; padding-left: 32px; padding-right: 32px; }
+.medical-scribe-workspace > .button { margin-bottom: 14px; }
+.scribe-page-heading h1 { margin: 8px 0 10px; font-size: 29px; letter-spacing: -.035em; }
+.scribe-page-heading p { color: var(--muted); font-size: 12px; margin-bottom: 23px; }
+.medical-scribe-frame { display: block; width: 100%; min-height: 650px; height: calc(100vh - 250px); border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+@media (max-width: 1000px) and (min-width: 701px) {
+  .professional-sidebar { width: 220px; padding-left: 12px; padding-right: 12px; }
+  .professional main, .professional .app-shell > footer { margin-left: 220px; }
+  .professional .search-copy { min-width: 0; }
+  .professional .search-copy small { display: none; }
+  .professional .search-panel { flex-wrap: wrap; }
+  .professional .patient-facts { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 700px) {
+  .professional .topbar { height: 70px; padding: 0 18px; }
+  .professional-sidebar { position: static; width: 100%; padding: 17px 16px; gap: 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar-heading { padding: 0; }
+  .sidebar-heading > strong { font-size: 14px; }
+  .sidebar-kicker, .sidebar-profile, .professional-sidebar > .sidebar-section-label, .sidebar-context, .sidebar-foot { display: none; }
+  .workspace-navigation { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); margin: 0; gap: 5px; }
+  .workspace-nav { width: 100%; min-width: 0; padding: 10px 8px; gap: 6px; font-size: 10px; line-height: 1.4; }
+  .workspace-nav svg { width: 18px; height: 18px; }
+  .workspace-nav small { display: none; }
+  .sidebar-hospital { margin: 0; padding: 0; display: flex; align-items: center; gap: 14px; border: 0; }
+  .sidebar-hospital label { flex: 0 0 auto; margin: 0; font-size: 10px; }
+  .sidebar-hospital .field { min-height: 34px; font-size: 11px; }
+  .professional main { margin: 0; width: 100%; padding: 24px 16px; }
+  .professional .workspace-heading { min-height: 0; }
+  .professional .workspace-heading h1 { font-size: 26px; }
+  .professional .app-shell > footer { margin: 0; padding-left: 16px; padding-right: 16px; }
+  .scribe-page-heading h1 { font-size: 25px; }
+  .medical-scribe-frame { min-height: 640px; height: 78vh; }
 }

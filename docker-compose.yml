@@ -14,6 +14,11 @@ x-fraude-runtime: &fraude-runtime
     FRAUDE_G5_BASE_URL: ${FRAUDE_G5_BASE_URL:-}
     FRAUDE_G4_TOKEN: ${FRAUDE_G4_TOKEN:-}
     FRAUDE_G5_TOKEN: ${FRAUDE_G5_TOKEN:-}
+    FRAUDE_G4_NGAP_VERIFIE: ${FRAUDE_G4_NGAP_VERIFIE:-false}
+    FRAUDE_INPE_BASE_URL: ${FRAUDE_INPE_BASE_URL:-}
+    FRAUDE_INPE_TOKEN: ${FRAUDE_INPE_TOKEN:-}
+    FRAUDE_INPE_PATH: ${FRAUDE_INPE_PATH:-}
+    FRAUDE_AMO_BASE_URL: ${FRAUDE_AMO_BASE_URL:-http://ms-facturation-amo:8002}
   networks:
     - smart-health-net
 

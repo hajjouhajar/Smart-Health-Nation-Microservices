@@ -72,6 +72,14 @@ identity:
       client-id: ${MDP_CLINIQUE_CLIENT_ID:ms-mdp-clinique}
       client-secret: ${MDP_CLINIQUE_CLIENT_SECRET:}
       access-token-ttl: ${MDP_CLINIQUE_CLIENT_ACCESS_TOKEN_TTL:15m}
+  # Login clients of the groups' frontends (authorization_code + PKCE S256). No client-secret = public
+  # client (code exchanged in the browser). Created only if it has at least one redirect URI
+  # (comma-separated, exact match with the redirect_uri the frontend sends).
+  frontend-clients:
+    pharmacy-sentinel:                # Pharmacy Sentinel (React, public client)
+      client-id: ${SENTINEL_CLIENT_ID:pharmacy-sentinel}
+      redirect-uris: ${SENTINEL_REDIRECT_URIS:}
+      access-token-ttl: ${SENTINEL_ACCESS_TOKEN_TTL:15m}
 
   # CIN + one-time-password login (every role except SUPER_ADMIN). The code is e-mailed through
   # SMTP_HOST; without it no code can be delivered (dev: logged instead, see application-dev.yml).
@@ -143,5 +151,11 @@ info:
     description: OAuth2 Authorization Server (identity infrastructure)
 
 logging:
+  # Prints the request's correlation id (MDC "correlationId", set by CorrelationIdFilter) on every log
+  # line, e.g. "... [ms-identite-ins] [nio-8001-exec-1] [cid=3f6c1e0a-...] c.g1...: message".
+  pattern:
+    correlation: "[cid=%X{correlationId:-}] "
   level:
     root: INFO
+    # One line per request with its correlation id (CorrelationIdFilter); OFF to disable.
+    com.g1.msidentiteins.access: ${LOG_LEVEL_ACCESS:INFO}

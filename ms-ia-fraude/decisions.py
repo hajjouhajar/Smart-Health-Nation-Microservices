@@ -3,7 +3,7 @@
 import json
 import os
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -73,35 +73,48 @@ def enfile_paiement(base, dossier_id: str, fse_id: str, date: str,
 
 
 def orienter_fse(destination: DestinationHistorique, fse_id: str, analyse: dict,
-                 montant: Decimal | None) -> None:
+                 montant: Decimal | None, fse: dict | None = None, *,
+                 demonstration: bool = False, autoriser_auto: bool = True) -> dict:
     scoring = analyse.get("scoring") or {}
-    score_brut = scoring.get("fraud_score")
-    score = Decimal(str(score_brut)) if score_brut is not None else None
-    montant_enregistre = str(montant) if montant is not None else None
-    auto = score is not None and score.is_finite() and 0 <= score < SEUIL_REVUE and montant is not None
+    score_brut = scoring.get("risk_score", scoring.get("fraud_score"))
+    try:
+        score = Decimal(str(score_brut)) if score_brut is not None else None
+    except InvalidOperation:
+        score = None
+    montant_enregistre = str(montant) if montant is not None and montant.is_finite() and montant >= 0 else None
+    auto = (autoriser_auto and analyse["statut"] == "OK" and score is not None
+            and score.is_finite() and 0 <= score < SEUIL_REVUE
+            and montant_enregistre is not None)
     date = horodatage()
     dossier_id = str(uuid4())
     statut = "AUTO_APPROVED" if auto else "PENDING_REVIEW"
     evaluation = {
         "statut_controle": analyse["statut"], "motif": analyse["motif"],
         "controles": analyse.get("controles", {}), "scoring": scoring,
+        "dpi_statut": analyse.get("dpi_statut"), "encounter_id": analyse.get("encounter_id"),
+        "demonstration": demonstration,
+        **{champ: (fse or {}).get(champ) for champ in
+           ("ins", "inpe_praticien", "montant_total_facture", "base_tnr")},
     }
 
     with transaction_historique(destination, SESSION_DECISIONS) as base:
         insertion = base.execute(
-            """INSERT INTO dossier_fraude (id, fse_id, statut, evaluation, montant, cree_le)
-               VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (fse_id) DO NOTHING RETURNING id""",
+            f"""INSERT INTO dossier_fraude (id, fse_id, statut, evaluation, montant, cree_le)
+               VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (fse_id) DO NOTHING RETURNING {COLONNES_DOSSIER}""",
             (dossier_id, fse_id, statut, json.dumps(evaluation), montant_enregistre, date),
         ).fetchone()
         if not insertion:
-            return
-        if auto:
+            return dossier_json(base.execute(
+                f"SELECT {COLONNES_DOSSIER} FROM dossier_fraude WHERE fse_id=?", (fse_id,),
+            ).fetchone())
+        if auto and not demonstration:
             enfile_paiement(base, dossier_id, fse_id, date, montant_enregistre, True, None)
-        else:
+        elif not auto:
             enfile_evenement(base, TOPIC_ALERTE, fse_id, date, {
                 "case_id": dossier_id, "status": statut, "fraud_score": score_brut,
-                "statut_controle": analyse["statut"],
+                "statut_controle": analyse["statut"], "demonstration": demonstration,
             })
+        return dossier_json(insertion)
 
 
 def dossier_json(ligne: tuple) -> dict:
@@ -152,7 +165,8 @@ def rendre_decision(id: UUID, decision: DecisionAMO, agent: Annotated[str, Depen
                 WHERE id=? RETURNING {COLONNES_DOSSIER}""",
             (decision.decision, date, agent, decision.justification, identifiant),
         ).fetchone()
-        enfile_paiement(base, identifiant, dossier["fse_id"], date, dossier["montant"], accepte, decision.justification)
+        if not dossier["evaluation"].get("demonstration"):
+            enfile_paiement(base, identifiant, dossier["fse_id"], date, dossier["montant"], accepte, decision.justification)
         return dossier_json(ligne)
 
 

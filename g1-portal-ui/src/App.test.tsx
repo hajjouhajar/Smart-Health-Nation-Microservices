@@ -69,6 +69,13 @@ describe('G1 Portal UI (LOT 3)', () => {
     expect(screen.getByRole('button', { name: /Vérifier/i })).toBeInTheDocument();
   });
 
+  it('affiche un seul onglet Inspecteur AMO dans la barre de navigation', () => {
+    render(<App />);
+    const onglet = screen.getByRole('button', { name: 'Inspecteur AMO' });
+    fireEvent.click(onglet);
+    expect(onglet.closest('header')?.textContent?.match(/Inspecteur AMO/g)).toHaveLength(1);
+  });
+
   it('switches to Patient view when clicking Espace Citoyen tab', async () => {
     render(<App />);
     // Click the renamed tab (was "Vue Patient", now "Espace Citoyen")

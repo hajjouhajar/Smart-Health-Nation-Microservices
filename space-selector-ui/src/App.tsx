@@ -106,6 +106,30 @@ function SpaceIcon({ path }: { path: string }) {
   );
 }
 
+function destinationEspace(path: string) {
+  return path === "/inspecteur-amo"
+    ? new URL(path, import.meta.env.VITE_G1_PORTAL_URL ||
+        (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5173` : location.origin))
+    : new URL(path, location.origin);
+}
+
+function ouvrirInspecteur(destination: URL) {
+  if (destination.origin === location.origin) {
+    location.assign(destination.href);
+    return;
+  }
+  const portail = window.open(destination.href, "_blank");
+  if (!portail) return;
+  const recevoir = (event: MessageEvent) => {
+    if (event.source !== portail || event.origin !== destination.origin || event.data !== "amo:session-demandee") return;
+    const jeton = getToken();
+    if (jeton) portail.postMessage({ type: "amo:session", jeton }, destination.origin);
+    window.removeEventListener("message", recevoir);
+  };
+  window.addEventListener("message", recevoir);
+  window.setTimeout(() => window.removeEventListener("message", recevoir), 15000);
+}
+
 export default function App() {
   const [pageState, setPageState] = useState<PageState>({ status: "loading" });
   const [activePopover, setActivePopover] = useState<Popover>(null);
@@ -206,14 +230,15 @@ export default function App() {
           ? "/chercheur"
           : event.key === "2"
             ? "/comite"
-            : null;
+            : event.key === "3" ? "/inspecteur-amo" : null;
       const destination = accessibleSpaces.find(
         (space) => space.path === targetPath,
       );
       if (destination) {
         event.preventDefault();
         rememberSpace(destination.path);
-        window.location.assign(destination.path);
+        if (destination.path === "/inspecteur-amo") ouvrirInspecteur(destinationEspace(destination.path));
+        else window.location.assign(destination.path);
       }
     }
 
@@ -479,17 +504,27 @@ export default function App() {
           <>
             <div className="space-grid">
               {pageState.spaces.map((space) => {
-                const content = MOCK_WORKSPACE_CONTENT[space.path];
+                const content = MOCK_WORKSPACE_CONTENT[space.path] ?? {
+                  description: "Consultez les FSE signalées et enregistrez vos décisions de contrôle.",
+                  metrics: [],
+                };
                 const isLastUsed = lastUsedPath === space.path;
-                const shortcut = space.path === "/chercheur" ? "1" : "2";
+                const shortcut = space.path === "/chercheur" ? "1" : space.path === "/comite" ? "2" : "3";
+                const destination = destinationEspace(space.path);
 
                 return (
                   <a
                     className={`space-card space-card-${space.accent}`}
                     key={space.path}
-                    href={space.path}
+                    href={destination.href}
                     aria-keyshortcuts={shortcut}
-                    onClick={() => rememberSpace(space.path)}
+                    onClick={(event) => {
+                      rememberSpace(space.path);
+                      if (space.path === "/inspecteur-amo") {
+                        event.preventDefault();
+                        ouvrirInspecteur(destination);
+                      }
+                    }}
                   >
                     <div className="space-card-top">
                       <span className="space-icon">
