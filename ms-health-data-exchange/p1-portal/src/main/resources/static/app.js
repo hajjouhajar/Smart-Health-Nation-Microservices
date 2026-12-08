@@ -260,6 +260,8 @@ function showWorkspace() {
   if (!state.user) return;
   elements.loginView.classList.add("hidden");
   elements.workspaceView.classList.remove("hidden");
+  document.querySelector("#professional-sidebar")?.classList.remove("hidden");
+  document.querySelector(".app-shell")?.classList.add("professional");
   elements.sessionActions.classList.remove("hidden");
   elements.userName.textContent = state.user.displayName;
   elements.userRole.textContent = state.user.role === "MEDECIN" ? "ESPACE MÉDECIN" : "ESPACE RÉCEPTION";
@@ -277,17 +279,102 @@ function showWorkspace() {
   elements.hospitalSelect.value = selected;
   elements.hospitalSelect.disabled = state.user.role === "RECEPTIONNISTE"
     || (state.authMode === "OIDC" && Boolean(state.user.activeHospitalId));
-  elements.openExchangeList.classList.toggle("hidden", state.user.role !== "MEDECIN");
-  document.querySelector("#open-discharge").classList.toggle("hidden", state.user.role !== "MEDECIN");
+  const isDoctor = state.user.role === "MEDECIN";
+  const isReception = state.user.role === "RECEPTIONNISTE";
+
+  document.querySelector("#sidebar-user-name").textContent = state.user.displayName;
+
+  document.querySelector("#nav-patients")?.classList.toggle("hidden", !isDoctor);
+  elements.openExchangeList.classList.toggle("hidden", !isDoctor);
+  document.querySelector("#open-discharge")?.classList.toggle("hidden", !isDoctor);
+  document.querySelector(".sidebar-context")?.classList.toggle("hidden", !isDoctor);
+  document.querySelector(".workspace-heading")?.classList.toggle("hidden", !isDoctor);
+  elements.searchForm.classList.toggle("hidden", !isDoctor);
+
+  document.querySelectorAll("[data-workspace-nav^='rec-']").forEach(btn => {
+    btn.classList.toggle("hidden", !isReception);
+  });
+  const receptionView = document.querySelector("#reception-view");
+  if (receptionView) receptionView.classList.toggle("hidden", !isReception);
+
+  if (!isReception) window.G5Reception?.close();
+
   sessionStorage.setItem("g5.activeHospitalId", selected);
   persistPatientContext();
-  if (state.user.role === "MEDECIN") loadExchangeRequests();
+  if (isDoctor) loadExchangeRequests();
   window.dispatchEvent(new CustomEvent("g5:session", {detail: {displayName: state.user.displayName, role: state.user.role}}));
-  if (state.user.role === "MEDECIN" && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
+  if (isDoctor && location.hash.startsWith("#/doctor/discharges")) document.querySelector("#open-discharge").click();
+  if (isReception) {
+    openReceptionSection("dashboard");
+  }
+}
+
+let receptionLoadPromise = null;
+
+function ensureReceptionModule() {
+  if (window.G5Reception) return Promise.resolve(window.G5Reception);
+  if (receptionLoadPromise) return receptionLoadPromise;
+  receptionLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `/reception/reception-ui.js?v=${Date.now()}`;
+    script.onload = () => window.G5Reception
+      ? resolve(window.G5Reception)
+      : reject(new Error("Le module de l’espace réceptionniste n’a pas pu s’initialiser."));
+    script.onerror = () => reject(new Error("Impossible de charger le module de l’espace réceptionniste (/reception/reception-ui.js)."));
+    document.head?.append(script) || document.body?.append(script);
+  }).finally(() => {
+    receptionLoadPromise = null;
+  });
+  return receptionLoadPromise;
+}
+
+async function openReceptionSection(section = "dashboard") {
+  if (!state.user || state.user.role !== "RECEPTIONNISTE") return;
+  clearNotice();
+  elements.patientView.classList.add("hidden");
+  elements.searchResults.classList.add("hidden");
+  elements.encounterView.classList.add("hidden");
+  elements.exchangeView.classList.add("hidden");
+  const receptionView = document.querySelector("#reception-view");
+  if (receptionView) receptionView.classList.remove("hidden");
+  window.dispatchEvent(new CustomEvent("g5:section", { detail: `rec-${section}` }));
+
+  try {
+    if (window.G5Reception) {
+      window.G5Reception.open({
+        getToken: () => state.token,
+        getHospitalId: () => state.activeHospitalId,
+        logout
+      }, section);
+      return;
+    }
+    if (receptionView) {
+      receptionView.innerHTML = `<div class="empty-state">Chargement de l’espace réceptionniste…</div>`;
+    }
+    const reception = await ensureReceptionModule();
+    if (!state.user || state.user.role !== "RECEPTIONNISTE") return;
+    reception.open({
+      getToken: () => state.token,
+      getHospitalId: () => state.activeHospitalId,
+      logout
+    }, section);
+  } catch (error) {
+    if (receptionView) {
+      receptionView.innerHTML = `
+        <div class="rec-panel">
+          <div class="notice error">${escapeHtml(error?.message || "Erreur d’affichage de l’espace réceptionniste.")}</div>
+          <button type="button" class="button button-primary" id="rec-retry-load" style="margin-top:12px;">Réessayer</button>
+        </div>`;
+      receptionView.querySelector("#rec-retry-load")?.addEventListener("click", () => openReceptionSection(section));
+    } else {
+      showNotice(error?.message || "Erreur d’affichage de l’espace réceptionniste.", true);
+    }
+  }
 }
 
 function logout(message = "") {
   window.G5Discharge.closeAndReset();
+  window.G5Reception?.close();
   state.token = null;
   state.user = null;
   state.patient = null;
@@ -299,10 +386,13 @@ function logout(message = "") {
   elements.workspaceView.classList.add("hidden");
   elements.sessionActions.classList.add("hidden");
   elements.loginView.classList.remove("hidden");
+  document.querySelector("#professional-sidebar")?.classList.add("hidden");
+  document.querySelector(".app-shell")?.classList.remove("professional");
   elements.patientView.classList.add("hidden");
   elements.searchResults.classList.add("hidden");
   elements.encounterView.classList.add("hidden");
   elements.exchangeView.classList.add("hidden");
+  document.querySelector("#reception-view")?.classList.add("hidden");
   if (message) elements.loginError.textContent = message;
   window.dispatchEvent(new CustomEvent("g5:session", {detail: null}));
 }
@@ -848,6 +938,7 @@ document.querySelector("#open-discharge").addEventListener("click", () => {
   window.G5Discharge.open({
     user: state.user, hospitalId: state.activeHospitalId,
     hospitalName: hospitalNames[state.activeHospitalId] || state.activeHospitalId,
+    allowCreate: state.authMode === "MOCK",
     request,
     logout,
     openPatients: () => {
@@ -855,6 +946,13 @@ document.querySelector("#open-discharge").addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("g5:section", {detail: "patients"}));
     },
     openExchange: openExchangeList
+  });
+});
+document.querySelectorAll("[data-workspace-nav^='rec-']").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (!state.user || state.user.role !== "RECEPTIONNISTE") return;
+    const section = btn.getAttribute("data-workspace-nav").replace("rec-", "");
+    openReceptionSection(section);
   });
 });
 elements.hospitalSelect.addEventListener("change", event => {

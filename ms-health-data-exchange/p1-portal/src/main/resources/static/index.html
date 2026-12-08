@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f8fc">
   <title>G5 | Espace professionnel</title>
-  <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/discharge/discharge.css">
-  <script src="/discharge/discharge-api.js" defer></script>
-  <script src="/discharge/discharge-ui.js" defer></script>
-  <script src="/app.js" defer></script>
-  <script src="/medical-scribe/portal.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261208">
+  <link rel="stylesheet" href="/discharge/discharge.css?v=20261208">
+  <script src="/discharge/discharge-api.js?v=20261208" defer></script>
+  <script src="/discharge/discharge-ui.js?v=20261208" defer></script>
+  <script src="/reception/reception-ui.js?v=20261208" defer></script>
+  <script src="/app.js?v=20261208" defer></script>
+  <script src="/medical-scribe/portal.js?v=20261208" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -34,6 +35,12 @@
         <button id="open-exchange-list" class="workspace-nav hidden" data-workspace-nav="exchange" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg><span>Demandes de partage</span></button>
         <button id="open-discharge" class="workspace-nav hidden" data-workspace-nav="discharge" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Sorties hospitalières</span></button>
         <button id="nav-scribe" class="workspace-nav hidden" data-workspace-nav="scribe" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10v2a6 6 0 0 0 12 0v-2M12 18v3m-4 0h8"/></svg><span>AI Medical Scribe<small>Dictée & compte rendu</small></span></button>
+
+        <button id="rec-nav-dashboard" class="workspace-nav hidden" data-workspace-nav="rec-dashboard" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Tableau de bord</span></button>
+        <button id="rec-nav-patients" class="workspace-nav hidden" data-workspace-nav="rec-patients" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span>Recherche patient</span></button>
+        <button id="rec-nav-new-encounter" class="workspace-nav hidden" data-workspace-nav="rec-new-encounter" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle prise en charge</span></button>
+        <button id="rec-nav-discharges" class="workspace-nav hidden" data-workspace-nav="rec-discharges" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Sorties à finaliser</span><span class="rec-nav-count" id="rec-pending-count">0</span></button>
+        <button id="rec-nav-invoices" class="workspace-nav hidden" data-workspace-nav="rec-invoices" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>Facturation &amp; PDF</span></button>
       </nav>
       <div class="sidebar-context"><span class="sidebar-section-label">DOSSIER ACTIF</span><strong id="sidebar-patient-ins">Aucun patient sélectionné</strong><span id="sidebar-encounter">Ouvrez un dossier puis une consultation.</span></div>
       <div class="hospital-picker sidebar-hospital"><label for="hospital-select">Établissement actif</label><select id="hospital-select" class="field"></select></div>
@@ -93,6 +100,7 @@
         <section id="exchange-view" class="exchange-view hidden" aria-live="polite"></section>
         <section id="patient-view" class="patient-view hidden"></section>
         <section id="encounter-view" class="encounter-view hidden"></section>
+        <section id="reception-view" class="hidden" aria-live="polite"></section>
       </section>
     </main>
     <footer><span>MAROC SMART HEALTH NATION</span><span>G5 · Interopérabilité & parcours hospitalier</span></footer>

@@ -5,24 +5,25 @@
 #discharge-root button { cursor:pointer; }
 #discharge-root button:disabled { cursor:not-allowed; opacity:.65; }
 #discharge-root button:focus-visible, #discharge-root select:focus-visible { outline:3px solid #20b4ab; outline-offset:3px; }
-.d-shell { min-height:100vh; background:#f2f6f8; display:flex; }
-.d-sidebar { width:362px; flex:0 0 362px; background:#102239; color:#c6d5e2; display:flex; flex-direction:column; padding:30px 24px; min-height:100vh; }
-.d-brand { display:flex; align-items:center; gap:15px; padding:0 10px; color:white; font-size:20px; letter-spacing:-.4px; }
-.d-brand small,.d-profile small { display:block; color:#96b1c6; font-size:12px; letter-spacing:1.3px; margin-top:5px; }
-.d-brand-mark { width:54px; height:54px; border-radius:15px; background:#0c938c; display:grid; place-items:center; color:white; font-size:32px; }
-.d-nav-label { font-size:13px; font-weight:700; letter-spacing:2px; color:#829db5; margin:41px 18px 18px; }
+.d-shell { min-height:100vh; background:#f5f8fc; display:flex; }
+.d-sidebar { width:260px; flex:0 0 260px; background:#fff; color:#172d40; border-right:1px solid #e4ebef; display:flex; flex-direction:column; padding:26px 18px; min-height:100vh; }
+.d-brand { display:flex; align-items:center; gap:12px; padding:0 8px; color:#172d40; font-size:17px; letter-spacing:-.3px; }
+.d-brand small,.d-profile small { display:block; color:#718293; font-size:10px; letter-spacing:1.1px; margin-top:4px; }
+.d-brand-mark { width:44px; height:44px; border-radius:12px; background:#176f78; display:grid; place-items:center; color:white; font-size:24px; }
+.d-nav-label { font-size:10px; font-weight:700; letter-spacing:1.5px; color:#8493a0; margin:28px 10px 12px; }
 .d-nav { display:grid; gap:7px; }
-.d-nav button { width:100%; border:0; background:transparent; color:#c4d3e0; text-align:left; border-radius:11px; padding:16px 17px; display:flex; align-items:center; gap:16px; font-size:18px; font-weight:600; }
-.d-nav button:disabled { opacity:1; color:#8799ab; }
-.d-nav button.active { background:#10394a; color:#5ae1d2; box-shadow:inset 4px 0 #19c4b3; }
-.d-icon { display:inline-flex; align-items:center; justify-content:center; width:25px; font-size:25px; line-height:1; font-weight:500; }
-.d-icon svg { width:25px; height:25px; }
+.d-nav button { width:100%; border:1px solid transparent; background:transparent; color:#607482; text-align:left; border-radius:9px; padding:12px 12px; display:flex; align-items:center; gap:12px; font-size:13px; font-weight:600; }
+.d-nav button:hover:not(:disabled) { background:#f3f8f7; color:#176f78; }
+.d-nav button:disabled { opacity:.55; color:#8799ab; }
+.d-nav button.active { background:#eaf5f1; border-color:#d1e9e3; color:#146b69; box-shadow:none; }
+.d-icon { display:inline-flex; align-items:center; justify-content:center; width:20px; font-size:20px; line-height:1; font-weight:500; }
+.d-icon svg { width:20px; height:20px; }
 .d-sidebar-bottom { margin-top:auto; }
-.d-demo { border:1px solid #2b3e53; border-radius:12px; color:white; padding:18px; font-size:14px; line-height:1.5; }
-.d-demo small { display:block; color:#8da8bd; margin:5px 0 0 26px; font-size:12px; }
-.d-profile { margin-top:20px; padding:22px 7px 0; border-top:1px solid #253b52; display:flex; align-items:center; gap:13px; color:#fff; font-size:14px; }
+.d-demo { border:1px solid #d8e9e7; background:#eff8f6; border-radius:10px; color:#172d40; padding:14px; font-size:12px; line-height:1.5; }
+.d-demo small { display:block; color:#52716f; margin:4px 0 0 22px; font-size:11px; }
+.d-profile { margin-top:16px; padding:16px 8px 0; border-top:1px solid #e4ebef; display:flex; align-items:center; gap:11px; color:#172d40; font-size:13px; }
 .d-profile small { font-weight:400; letter-spacing:0; }
-.d-avatar { flex:0 0 48px; width:48px; height:48px; background:#d9f2ef; color:#008980; border-radius:12px; display:grid; place-items:center; font-weight:700; font-size:14px; }
+.d-avatar { flex:0 0 38px; width:38px; height:38px; background:#e5f3f0; color:#176f78; border-radius:10px; display:grid; place-items:center; font-weight:700; font-size:12px; }
 .d-main { min-width:0; flex:1; }
 .d-active #discharge-root .topbar { height:90px; padding:0; display:block; border:0; }
 .d-active #discharge-root .topbar > .brand, .d-active #discharge-root .topbar > .session-actions { display:none; }
