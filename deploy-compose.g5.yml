@@ -1,6 +1,18 @@
 name: g5
 
 services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports: ["8443:8443"]
+    volumes:
+      - ./Caddyfile.g5:/etc/caddy/Caddyfile:ro
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports: ["8025:8025"]
+
   mysql:
     image: mysql:8.0
     restart: unless-stopped
@@ -75,7 +87,13 @@ services:
       G1_CLIENT_ID: ${G1_CLIENT_ID:-}
       G1_CLIENT_SECRET: ${G1_CLIENT_SECRET:-}
       G1_REDIRECT_URI: http://172.16.1.225:8013/oauth2/callback
-      APP_EXCHANGE_PUBLIC_BASE_URL: http://172.16.1.225:8013
+      APP_EXCHANGE_PUBLIC_BASE_URL: https://172.16.1.225:8443
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_AUTH: "false"
+      SMTP_STARTTLS: "false"
+      APP_EXCHANGE_MAIL_FROM: no-reply@smart-health.test
       APP_G4_MODE: fhir
       G4_BASE_URL: http://172.16.1.241:8080/fhir/v1/mdp
       APP_EXCHANGE_HOSPITAL_IDS: CHU-RAB-01,HOP-RAB-02
