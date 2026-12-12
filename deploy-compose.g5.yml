@@ -76,6 +76,9 @@ services:
       G1_CLIENT_SECRET: ${G1_CLIENT_SECRET:-}
       G1_REDIRECT_URI: http://172.16.1.225:8013/oauth2/callback
       APP_EXCHANGE_PUBLIC_BASE_URL: http://172.16.1.225:8013
+      APP_G4_MODE: fhir
+      G4_BASE_URL: http://172.16.1.241:8080/fhir/v1/mdp
+      APP_EXCHANGE_HOSPITAL_IDS: CHU-RAB-01,HOP-RAB-02
     depends_on:
       mysql: { condition: service_healthy }
 
