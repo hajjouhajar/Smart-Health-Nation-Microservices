@@ -1,0 +1,83 @@
+name: g5
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${G5_DB_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init/001-g5-schema.sql:/docker-entrypoint-initdb.d/001.sql:ro
+      - ./database/g5-scribe.sql:/docker-entrypoint-initdb.d/002.sql:ro
+      - ./database/g5-discharge.sql:/docker-entrypoint-initdb.d/003.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      retries: 30
+      start_period: 40s
+
+  ms-medical-scribe:
+    build: ./ms-medical-scribe
+    restart: unless-stopped
+    ports: ["8015:8015"]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/scribe_db
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${G5_DB_PASSWORD}
+      G1_ISSUER_URI: http://172.16.1.243:8001
+      G1_JWKS_URI: http://172.16.1.243:8001/oauth2/jwks
+      SCRIBE_EXCHANGE_ENABLED: "true"
+      HEALTH_DATA_EXCHANGE_URL: http://ms-health-data-exchange:8013
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  ms-hospital-discharge:
+    build: ./ms-hospital-discharge
+    restart: unless-stopped
+    ports: ["8014:8014"]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      SPRING_PROFILES_ACTIVE: mysql
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/discharge_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${G5_DB_PASSWORD}
+      EUREKA_URL: http://172.16.1.241:8761/eureka/
+      EUREKA_INSTANCE_IP_ADDRESS: 172.16.1.225
+      IDENTITY_ISSUER: http://172.16.1.243:8001
+      IDENTITY_JWK_SET_URI: http://172.16.1.243:8001/oauth2/jwks
+      KAFKA_BOOTSTRAP_SERVERS: 172.16.1.244:9092
+      DISCHARGE_KAFKA_ENABLED: "true"
+      SCRIBE_BASE_URL: http://ms-medical-scribe:8015
+      G4_DPI_BASE_URL: http://172.16.1.242:8080/fhir/v1/mdp
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  ms-health-data-exchange:
+    build:
+      context: .
+      dockerfile: ms-health-data-exchange/p1-portal/Dockerfile.g5
+    restart: unless-stopped
+    ports: ["8013:8013"]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      DATABASE_URL: jdbc:mysql://mysql:3306/exchange_db?useUnicode=true&serverTimezone=UTC
+      DATABASE_USERNAME: root
+      DATABASE_PASSWORD: ${G5_DB_PASSWORD}
+      SCRIBE_BASE_URL: http://ms-medical-scribe:8015
+      DISCHARGE_BASE_URL: http://ms-hospital-discharge:8014
+      G1_ISSUER_URI: http://172.16.1.243:8001
+      G1_JWKS_URI: http://172.16.1.243:8001/oauth2/jwks
+      G1_AUTHORIZATION_ENDPOINT: http://172.16.1.242:8080/oauth2/authorize
+      G1_TOKEN_ENDPOINT: http://172.16.1.242:8080/oauth2/token
+      G1_REVOCATION_ENDPOINT: http://172.16.1.242:8080/oauth2/revoke
+      G1_CLIENT_ID: ${G1_CLIENT_ID:-}
+      G1_CLIENT_SECRET: ${G1_CLIENT_SECRET:-}
+      G1_REDIRECT_URI: http://172.16.1.225:8013/oauth2/callback
+      APP_EXCHANGE_PUBLIC_BASE_URL: http://172.16.1.225:8013
+    depends_on:
+      mysql: { condition: service_healthy }
+
+volumes:
+  mysql_data:
